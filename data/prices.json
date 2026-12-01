@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-22",
+  "updated": "2026-12-01",
   "sources": {
     "gemini": "https://aistudio.google.com/docs/pricing",
     "claude": "https://cloud.google.com/model-garden/partner-models/pricing"
@@ -28,10 +28,10 @@
         [
           null,
           {
-            "in": 5,
-            "cache": 0.5,
-            "cw": 6.25,
-            "out": 25
+            "in": 5.5,
+            "cache": 0.55,
+            "cw": 6.875,
+            "out": 27.5
           }
         ]
       ]
