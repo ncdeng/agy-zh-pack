@@ -5,13 +5,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, near, T, H, D } from './_helpers.mjs';
 
-const { noteQuota, noteResetEvent, noteCycleEnd, replayFromSamples, QUOTA_SEGS } = await import(pathToFileURL(path.join(ROOT, 'lib/quota.mjs')).href);
+const { noteQuota, noteResetEvent, noteCycleEnd, recordReset, replayFromSamples, QUOTA_SEGS } = await import(pathToFileURL(path.join(ROOT, 'lib/quota.mjs')).href);
 
-test('读数来回跳（新旧两个周期轮流出现）：u 按两段相加，只记 1 条提前重置', () => {
-  const qs = {}, ev = [];
+// 11-24 的真实读数：归零（新周期，重置时间 = 现在 + 7 天）→ 跳回旧周期 → 又归零。2026-12-01（issue #7）起：
+// 跳回旧周期时刚离开的那段没用过额度，就撤销刚记的重置；后来重置真的生效了，按最后一次换周期重新记（时间是 04:19:54，不是 04:08:30）。
+test('读数来回跳（新旧两个周期轮流出现）：u 按两段相加，只记 1 条提前重置，时间是最后一次换周期', () => {
+  const qs = {}, lists = { resets: [], cycles: [] }, ev = lists.resets;
   const prev = { r: T('2026-11-29T09:41:21'), l: 0.0721, s: 0.0423, c: 0, u: 0.0298, m: 0.0799, w: 'weekly', n: 'G' };
   const step = (at, used, reset) => noteQuota(qs, [{ id: 'gemini-weekly', name: 'G', w: 'weekly', used, reset }], () => prev, T(at),
-    (b, e) => noteResetEvent(ev, 'k', b, T(at), e));
+    (b, e) => recordReset(lists, 'k', b, T(at), e));
   step('2026-11-24T00:12:14', 0.0721, T('2026-11-29T09:41:21'));
   step('2026-11-24T04:05:39', 0.0778, T('2026-11-29T09:41:21'));
   step('2026-11-24T04:08:30', 0, T('2026-12-01T04:05:33'));
@@ -26,10 +28,12 @@ test('读数来回跳（新旧两个周期轮流出现）：u 按两段相加，
   assert.ok(near(q.u, 0.0735), `u = ${q.u}，应为 0.0735（旧周期 7.21% → 8.49%，加新周期 0 → 6.07%）`);
   assert.equal(ev.length, 1);
   assert.ok(near(ev[0].from, 0.0849));
-  assert.equal(ev[0].flips, 1);
-  assert.equal(ev[0].at, T('2026-11-24T04:08:30'));
-  assert.equal(ev[0].after, T('2026-11-24T04:05:39'));
+  assert.equal(ev[0].flips, undefined, '跳回时已撤销，重新记的这条没有来回跳的次数');
+  assert.equal(ev[0].at, T('2026-11-24T04:19:54'));
+  assert.equal(ev[0].after, T('2026-11-24T04:14:12'));
   assert.equal(ev[0].was, T('2026-11-29T09:41:21'));
+  assert.equal(lists.cycles.length, 1);
+  assert.equal(qs['gemini-weekly'].p.length, 1, '分段里只有旧周期这一段，没有留下零用量的分段');
 });
 
 test('自然到期（原定重置时间已过）不算提前重置', () => {
@@ -85,10 +89,10 @@ test('v3 的旧记录（只有 c、没有分段）接着用', () => {
 });
 
 test('周期记录：来回跳只记 1 个周期，起止时间和用量正确', () => {
-  const qs = {}, cyc = [];
+  const qs = {}, lists = { resets: [], cycles: [] }, cyc = lists.cycles;
   const prev = { r: T('2026-11-29T09:41:21'), l: 0.0721, w: 'weekly' };
   const st = (at, u, r) => noteQuota(qs, [{ id: 'gemini-weekly', name: 'G', w: 'weekly', used: u, reset: r }], () => prev, T(at),
-    (b, ev) => noteCycleEnd(cyc, 'k', b, T(at), ev));
+    (b, ev) => recordReset(lists, 'k', b, T(at), ev));
   st('2026-11-24T00:12:00', 0.0721, T('2026-11-29T09:41:21'));
   st('2026-11-24T04:05:39', 0.0778, T('2026-11-29T09:41:21'));
   st('2026-11-24T04:08:30', 0, T('2026-12-01T04:05:33'));
@@ -98,7 +102,7 @@ test('周期记录：来回跳只记 1 个周期，起止时间和用量正确',
   assert.equal(cyc[0].early, true);
   assert.equal(cyc[0].used, 0.0849);
   assert.equal(cyc[0].start, T('2026-11-22T09:41:21'));
-  assert.equal(cyc[0].end, T('2026-11-24T04:08:30'));
+  assert.equal(cyc[0].end, T('2026-11-24T04:19:54'), '结束时间是最后一次换周期（04:08 那次跳回时已撤销）');
 });
 
 test('周期记录：自然到期时结束时间是原定的重置时间', () => {

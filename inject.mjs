@@ -38,7 +38,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chooseSource } from './lib/remote-source.mjs';
-import { r4, samePeriod, noteQuota, noteResetEvent, noteCycleEnd, replayFromSamples } from './lib/quota.mjs';
+import { r4, samePeriod, noteQuota, recordReset, replayFromSamples, BLIP_USE } from './lib/quota.mjs';
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -531,20 +531,23 @@ function readHistory() {
   return history;
 }
 // 记一次换周期：提前重置记进 resets（只记每周额度；读数来回跳时同一次重置只记一条），每次换周期都记进 cycles；太旧的删掉
+// 返回 true = 这次是撤销（读数跳回了旧周期，刚才的“重置”是服务端的短暂误报，见 lib/quota.mjs 的 BLIP_USE）
 function noteReset(h, key, b, at, ev) {
+  const t = (ms) => (ms ? new Date(ms).toISOString() : '?');
   const list = h.resets || (h.resets = []);
-  const e = noteResetEvent(list, key, b, at, ev);
-  if (e) {
-    const t = (ms) => (ms ? new Date(ms).toISOString() : '?');
-    log(`quota reset early: ${b.id} at ${t(e.at)} (last seen old period ${t(e.after)}), was ${(e.from * 100).toFixed(2)}% used, planned reset ${t(e.was)}`);
+  const cyc = h.cycles || (h.cycles = []); // 换周期（自然到期或提前重置）都记一条周期记录
+  const r = recordReset({ resets: list, cycles: cyc }, key, b, at, ev);
+  if (r.undone) {
+    log(`quota reset undone: ${b.id} is back in the period ending ${t(b.reset)}; the other period had no use, so the reset was a short server glitch (${[r.event && 'early-reset record', r.cycle && 'period record'].filter(Boolean).join(' + ')} removed)`);
+    return true;
   }
+  const e = r.event, c = r.cycle;
+  if (e) log(`quota reset early: ${b.id} at ${t(e.at)} (last seen old period ${t(e.after)}), was ${(e.from * 100).toFixed(2)}% used, planned reset ${t(e.was)}`);
+  if (c) log(`limit period ended: ${b.id} ${new Date(c.start).toISOString()} .. ${new Date(c.end).toISOString()}, ${(c.used * 100).toFixed(2)}% used${c.early ? " (early reset)" : ""}`);
   const cut = Date.now() - HISTORY_KEEP_DAYS * 86400e3;
   while (list.length && list[0].at < cut) list.shift();
-  // 换周期（自然到期或提前重置）都记一条周期记录
-  const cyc = h.cycles || (h.cycles = []);
-  const c = noteCycleEnd(cyc, key, b, at, ev);
-  if (c) log(`limit period ended: ${b.id} ${new Date(c.start).toISOString()} .. ${new Date(c.end).toISOString()}, ${(c.used * 100).toFixed(2)}% used${c.early ? " (early reset)" : ""}`);
   while (cyc.length && cyc[0].end < cut) cyc.shift();
+  return false;
 }
 // v1 → v2（2026-11-22）：额度记录换成按净变化算（见 noteQuota）。
 // 每周额度按天重算：和前一条记录在同一个周期里，u = 当天最后的值 − 前一条的最后值；换了周期，u = 当天最后的值。
@@ -681,7 +684,10 @@ function updateHistory(book, buckets, acct, quotaAt) {
     const qa = day.qa || (day.qa = {});
     const at = quotaAt > 0 ? quotaAt : Date.now();
     noteQuota(qa[acct.key] || (qa[acct.key] = {}), buckets, (id) => prevQuotaOf(h, today, acct.key, id), at,
-      (b, ev) => noteReset(h, acct.key, b, at, ev));
+      (b, ev) => {
+        // 撤销了误记的重置：夹在中间的那几笔 0% 采样也一起删掉（它们的重置时间是“现在 + 7 天”，会拉歪 24 小时速度和 cap 预估）
+        if (noteReset(h, acct.key, b, at, ev)) dropBlipSamples(acct.key, b.id, ev.was);
+      });
     noteSamples(acct.key, buckets, quotaAt);
   }
   h.v = 3;
@@ -764,6 +770,20 @@ function noteSamples(key, buckets, at) {
   for (const b of buckets) if (b.w === 'weekly') list.push([at, b.id, r4(b.used), b.reset]);
   const cut = Date.now() - SAMPLES_KEEP_MS;
   while (list.length && list[0][0] < cut) list.shift();
+  try { writeFileSafe(SAMPLES_FILE, JSON.stringify(sm)); } catch (e) { log(`write quota-samples.json failed: ${e.message}`); }
+}
+
+// 删掉误报期间的采样：这个桶、重置时间落在误报那个周期（was）里、已用几乎是 0 的读数。别的周期的读数不动。
+function dropBlipSamples(key, id, was) {
+  const sm = readSamples();
+  if (sm[UNREAD]) return;
+  const list = sm.a[key];
+  if (!Array.isArray(list)) return;
+  const keep = list.filter((x) => !(x[1] === id && x[2] < BLIP_USE && samePeriod(x[3], was)));
+  const n = list.length - keep.length;
+  if (!n) return;
+  sm.a[key] = keep;
+  log(`quota samples: ${n} reading(s) from the glitch removed`);
   try { writeFileSafe(SAMPLES_FILE, JSON.stringify(sm)); } catch (e) { log(`write quota-samples.json failed: ${e.message}`); }
 }
 
