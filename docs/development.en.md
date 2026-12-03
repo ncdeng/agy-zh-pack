@@ -86,7 +86,7 @@ The private key is kept on the author's computer, encrypted with Windows DPAPI (
 | `.github/workflows/update-prices.yml` | Runs that script every day; commits when a price changes and opens an issue when there is a problem |
 | `.github/workflows/purge-cdn.yml` | Clears the jsDelivr cache after the dictionary or `data/` is pushed |
 | `.github/workflows/test.yml` | Runs the tests in `tests/` at each push |
-| `tests/` | Tests: limit calculation, data file reading and writing, CLI databases, translator, data files, syntax and version numbers |
+| `tests/` | Tests: limit calculation, data file reading and writing, CLI databases, translator, status bar language, data files, syntax and version numbers |
 | `package/app/setup.mjs` | Install, uninstall |
 | `package/build.mjs` | Builds the package |
 | `macos/` | macOS scripts for running from source (the v1.x way); to install the plugin, use the package |

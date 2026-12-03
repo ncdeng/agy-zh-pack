@@ -86,7 +86,7 @@ node tools/publish.mjs <版本> --title "<Release 标题>" --notes <发布说明
 | `.github/workflows/update-prices.yml` | 每天跑一次上面的脚本：价格变了就提交，出了问题就开 issue |
 | `.github/workflows/purge-cdn.yml` | 推送了词典或 `data/` 以后，清掉 jsDelivr 上的缓存 |
 | `.github/workflows/test.yml` | 每次推送都跑一遍 `tests/` 里的测试 |
-| `tests/` | 测试：额度算法、读写数据文件、读 CLI 库、翻译器、数据文件、语法和版本号 |
+| `tests/` | 测试：额度算法、读写数据文件、读 CLI 库、翻译器、状态栏语言、数据文件、语法和版本号 |
 | `package/app/setup.mjs` | 一键安装、卸载 |
 | `package/build.mjs` | 生成安装包 |
 | `macos/` | 从源码运行时的 macOS 脚本（v1.x 的方式）；装插件请用安装包 |

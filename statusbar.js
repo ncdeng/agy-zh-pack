@@ -1091,10 +1091,48 @@ function agyStatusBar(CFG) {
   // 外观仿 CCometixLine 的 cometix 预设：每项“彩色图标 + 同色文字”，项之间用浅灰竖线分隔，
   // 同一项里的数值用“ · ”连接。主代理两行，每个在跑的子代理一行（跑完 10 秒后收起）。图标用 Google Fonts 的 Material Symbols。
   // 配色：浅色主题用 Catppuccin Latte（几种偏淡的颜色调深了），深色主题用 Catppuccin Mocha。
+  // ---------- 状态栏和面板的文字语言（v2.1，issue #6） ----------
+  // look.plang：'en'（默认，原来的样子）/ 'zh'。中文版把英文标签、星期、带数字的说明换成中文；悬停说明本来就是中文，不动。
+  // zt(s)：整段精确匹配的标签；zs(en, zh)：带数字的句子，两种写法都先算好再挑。（不叫 L：速度页里有个局部变量 L）
+  // el() 生成的文字自动过一遍 zt，但图标元素（class 含 ic）除外：那里的文字是字体连字名（palette、speed……），翻了图标就坏了。
+  // 型号名、对话标题、配色名、tok/s、TTFT 这些专名和单位不在字典里，两种语言下都原样显示。
+  const zhUi = () => !!(S.look && S.look.plang === 'zh');
+  const ZH_UI = {
+    // 状态栏
+    running: '运行中', waiting: '等待中', done: '完成', starting: '启动中', thinking: '思考中', writing: '输出中', planning: '规划中',
+    subagent: '子代理', inherit: '继承',
+    // 上下文悬停卡里的分类（后台给的英文名）
+    'Chat Messages': '对话消息', Tools: '工具', Skills: '技能', 'System Prompt': '系统提示', Rules: '规则', Subagents: '子代理',
+    Plugins: '插件', 'Mcp Tools': 'MCP 工具', 'Free space': '剩余空间',
+    // 每日用量页
+    'Daily usage': '每日用量', '7d': '7 天', '30d': '30 天', all: '全部', theme: '主题', speed: '速度', today: '今天', calls: '调用', tokens: 'token',
+    'cache hit': '缓存命中', 'no usage recorded yet': '还没有用量记录', Other: '其他',
+    Date: '日期', Cost: '花费', Convs: '对话', Calls: '调用', Tokens: 'token', In: '输入', Cache: '缓存', Out: '输出', Hit: '命中',
+    'your pause': '你的停顿', 'agent pause': '代理停顿', pause: '停顿', compaction: '压缩', 'model switch': '换模型', other: '其他',
+    // 调用明细页
+    '← usage': '← 用量', 'by conversation': '按对话', 'by model': '按模型', desktop: '桌面版', 'all models': '全部模型', 'all calls': '全部调用',
+    'cache misses': '缓存没命中', 'loading…': '加载中…', 'no calls found for this day': '这一天没有调用记录', 'show all': '显示全部',
+    Conversation: '对话', Miss: '没命中', Share: '占比', Time: '时间', Models: '模型', Model: '模型', 'Middle half': '中间一半',
+    TTFT: '首字', 'TTFT p90': '首字 p90', Write: '缓存写', Total: '总计',
+    // 速度页
+    Speed: '生成速度', Hourly: '每小时', 'last 24 hours': '最近 24 小时', 'Daily median · last 30 days': '每日中位数 · 最近 30 天',
+    'no speed records yet': '还没有速度记录', 'not enough calls to draw': '调用太少，画不出来', now: '现在', Today: '今天',
+    'TTFT 7d': '首字 7 天', 'Calls 30d': '调用 30 天',
+    // Theme 页
+    Theme: '主题', reset: '重置', Palette: '配色', default: '默认', 'in use': '使用中',
+    'open a conversation to see a live preview': '打开一个对话，就能看到实时预览',
+    language: '语言', style: '外形', bars: '进度条', detail: '详略', icons: '图标', swap: '换图标', updates: '在线更新',
+    plain: '纯文字', pill: '色块', powerline: '箭头', thin: '细条', cells: '10 格', ring: '圆环', none: '无', compact: '简洁', full: '完整',
+    material: '实心', outline: '线条', unicode: '字符', off: '关', auto: '自动',
+    // 压缩查看器
+    'Context compaction': '上下文压缩',
+  };
+  const zt = (s) => (zhUi() && typeof s === 'string' && Object.prototype.hasOwnProperty.call(ZH_UI, s) ? ZH_UI[s] : s);
+  const zs = (en, zh) => (zhUi() ? zh : en);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
+    if (text !== undefined) e.textContent = cls && /(^| )ic( |$)/.test(cls) ? text : zt(text);
     return e;
   };
   // 一项：kind 决定颜色（见 CSS 里的 --k-*），icon 是 Material Symbols 图标名
@@ -1153,7 +1191,7 @@ function agyStatusBar(CFG) {
     event: '日历', date_range: '日期范围', account_tree: '树形分支', person: '人像' };
   // 不能单独换的几个：[Material 名, unicode 字符]
   const ICON_FIXED = { check: ['check', '✓'], ctx: ['data_usage', '◔'], quota1: ['timelapse', '◔'] };
-  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [] };
+  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [], plang: 'en' };
   // 状态栏上可以单独关掉的项（2026-11-27，用户要的“每一项都能自己选显示不显示，默认全显示”），look.hide 是关掉的那些。
   // 在插件面板“显示 → 状态栏显示哪些项”里切换（lib/panel.mjs 的 BAR_ITEMS 和这里一一对应）。各项生成时标上 data-item（见 tag），
   // build 里把关掉的去掉（见 shownItem）。run = 主窗格的 running（子代理窗格里是它自己的状态）；subs = 子代理行整行，
@@ -1179,6 +1217,7 @@ function agyStatusBar(CFG) {
     dense: ['compact', 'full'],
     icons: ['material', 'outline', 'unicode', 'off'],
     online: ['auto', 'off'], // v1.7：在线更新词典和价格（不是外观，但跟外观一起存、一起同步到各窗口）
+    plang: ['en', 'zh'], // v2.1：状态栏和每日面板的文字语言（默认英文；中文版见 ZH_UI）
   };
   const cleanLook = (o) => {
     const l = { ...LOOK_DEFAULT, iconMap: {}, hide: [] };
@@ -1348,14 +1387,15 @@ function agyStatusBar(CFG) {
       const max = Number(ctx.maxContextTokens);
       const pct = Math.round((used / max) * 100);
       // 11-22：每一类后面加占整个上下文窗口的百分比（仿 Claude Code 的 Context 面板），名字、数量、百分比对齐成三列；最后是剩余
-      const groups = (ctx.tokenGroups || []).map((g) => [String(g.name || '?'), Number(g.numTokens) || 0]).sort((a, b) => b[1] - a[1]);
+      const groups = (ctx.tokenGroups || []).map((g) => [zt(String(g.name || '?')), Number(g.numTokens) || 0]).sort((a, b) => b[1] - a[1]);
       const pctOf = (n) => { const p = n / max * 100; return (p > 0 && p < 0.1 ? '<0.1' : p.toFixed(1)) + '%'; };
-      const w0 = Math.max(10, ...groups.map((g) => g[0].length), 4);
+      const dw = (s) => { let n = 0; for (const c of s) n += c.charCodeAt(0) > 0x2e80 ? 2 : 1; return n; }; // 显示宽度：中文占两格
+      const w0 = Math.max(10, ...groups.map((g) => dw(g[0])), 4);
       const w1 = Math.max(...groups.map((g) => g[1].toLocaleString().length), (max - used).toLocaleString().length);
-      const row = (name, n) => name.padEnd(w0) + '  ' + n.toLocaleString().padStart(w1) + '  ' + pctOf(n).padStart(6);
+      const row = (name, n) => name + ' '.repeat(Math.max(0, w0 - dw(name))) + '  ' + n.toLocaleString().padStart(w1) + '  ' + pctOf(n).padStart(6);
       const bar = (() => { const k = Math.round(used / max * 30); return '█'.repeat(Math.min(30, k)) + '░'.repeat(Math.max(0, 30 - k)); })();
       const detail = '上下文 ' + used.toLocaleString() + ' / ' + max.toLocaleString() + ' token（' + pct + '%）\n' + bar + sentTip + compTip +
-        (groups.length ? '\n\n' + groups.map((g) => row(g[0], g[1])).join('\n') + '\n' + row('Free space', Math.max(0, max - used)) : '');
+        (groups.length ? '\n\n' + groups.map((g) => row(g[0], g[1])).join('\n') + '\n' + row(zt('Free space'), Math.max(0, max - used)) : '');
       // 2026-11-22：图标换成随用量变满的圆环（仿 ccline 的 gauge）；紧凑模式（默认）不写上限，上限在悬停说明里
       const usedText = S.look.dense === 'full' ? fmtK(used) + ' / ' + fmtK(max) : fmtK(used);
       return tag('context', seg('context', ringEl(used / max, 'ic svg gauge'), [pct + '%', usedText, compPiece], detail, level(pct, 70, 90, 'context')));
@@ -1368,7 +1408,8 @@ function agyStatusBar(CFG) {
     const cache = Number(mu.cacheReadTokens), input = Number(mu.inputTokens) || 0;
     const hit = Math.round((cache / (cache + input)) * 100);
     // 紧凑模式（默认）只写命中率：读到的 token 数和上下文用量差不多，重复了，放进悬停说明
-    const pieces = S.look.dense === 'full' ? [fmtK(cache), hit + '% hit'] : [hit + '% hit'];
+    const hitTx = zs(hit + '% hit', '命中 ' + hit + '%');
+    const pieces = S.look.dense === 'full' ? [fmtK(cache), hitTx] : [hitTx];
     return tag('cache', seg('cache', ICON('cache'), pieces, '上次调用 · 命中 ' + hit + '%\n缓存读 ' + cache.toLocaleString() + ' token\n没命中 ' + input.toLocaleString() + ' token'));
   };
   // idle：不在生成，只占位置不显示（见 CSS 的 .seg.k-run.idle）
@@ -1383,12 +1424,14 @@ function agyStatusBar(CFG) {
   // 按当前模型选分组：Gemini 用 gemini-5h / gemini-weekly，Claude / GPT 用 3p-5h / 3p-weekly。
   // 周额度后面的 ↓12% / ↑5%：已用比例减去这周已经过去的比例（匀速用完的进度），负数说明用得比匀速慢。
   const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // 照 ccline 用英文三字母（11-16 之前是“周六”）
+  const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']; // plang = zh 时用
+  const wdName = (i) => (zhUi() ? WEEKDAY_ZH : WEEKDAY)[i];
   const WEEK_MS = 7 * 86400e3;
   const fmtWhen = (ms) => {
     const d = new Date(ms);
     const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
     if (d.toDateString() === new Date().toDateString()) return hm;
-    if (ms - Date.now() < WEEK_MS - 86400e3) return WEEKDAY[d.getDay()] + ' ' + hm;
+    if (ms - Date.now() < WEEK_MS - 86400e3) return wdName(d.getDay()) + ' ' + hm;
     return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm;
   };
   const quotaSegs = (key) => {
@@ -1813,7 +1856,7 @@ function agyStatusBar(CFG) {
         (day.undated ? '\n  另有 ' + day.undated + ' 次在查时间，暂未计入' : '') +
         (day.loading ? '\n  ' + day.loading + ' 个对话读取中' : '') +
         '\n' + priceSrcText() + '\n\n点击看每日用量';
-      const ts = tag('today', seg('cost', ICON('today'), [fmtUsd(dayAll) + ' today'], dtip));
+      const ts = tag('today', seg('cost', ICON('today'), [zs(fmtUsd(dayAll) + ' today', '今日 ' + fmtUsd(dayAll))], dtip));
       ts.classList.add('p-open');
       ts.addEventListener('click', () => togglePanel(ts));
       out.push(ts);
@@ -2223,7 +2266,7 @@ function agyStatusBar(CFG) {
   const tokTip = (t) => 'token 合计 ' + tokSum(t).toLocaleString() + ' = 输入 ' + t[1].toLocaleString() + ' + 缓存读 ' + t[2].toLocaleString() +
     (t[3] ? ' + 缓存写 ' + t[3].toLocaleString() : '') + ' + 输出 ' + t[4].toLocaleString() + '（输出含思考）';
   const pctTx = (f) => (f * 100 < 10 ? (f * 100).toFixed(1) : String(Math.round(f * 100))) + '%';
-  const dayLabel = (name) => { const d = new Date(name + 'T12:00:00'); return { wd: WEEKDAY[d.getDay()], md: (d.getMonth() + 1) + '-' + d.getDate(), d: String(d.getDate()) }; };
+  const dayLabel = (name) => { const d = new Date(name + 'T12:00:00'); return { wd: wdName(d.getDay()), md: (d.getMonth() + 1) + '-' + d.getDate(), d: String(d.getDate()) }; };
   // ---------- 面板里的悬停卡片（2026-11-20 改）：代替系统提示框，立即弹出、跟着鼠标、带模型颜色 ----------
   // tips：元素 → 生成卡片内容的函数（返回节点数组）。只用在柱子、图例和表格日期上，其余地方仍用 title。
   const fmtUsdShort = (v) => (v < 0.01 ? '<$0.01' : v < 10 ? '$' + v.toFixed(2) : v < 100 ? '$' + v.toFixed(1) : '$' + Math.round(v));
@@ -2235,7 +2278,7 @@ function agyStatusBar(CFG) {
   };
   const dayCard = (name, r) => {
     const lb = dayLabel(name);
-    const out = [el('div', 't', lb.wd + ' ' + lb.md + (name === dayName() ? ' · today' : ''))];
+    const out = [el('div', 't', lb.wd + ' ' + lb.md + (name === dayName() ? zs(' · today', ' · 今天') : ''))];
     const rs = resetsOn(name).map((e) => el('div', 'q', RESET_MARK + ' ' + resetText(e)));
     if (!r || !(r.usd > 0 || recTokens(r)[0] > 0)) { out.push(el('div', 'dim', '没有用量记录'), ...rs); return out; }
     const t = recTokens(r);
@@ -2262,7 +2305,7 @@ function agyStatusBar(CFG) {
   const weekCard = (name, w) => {
     const days = w.days.slice().sort();
     const a = dayLabel(days[0]), b = dayLabel(days[days.length - 1]);
-    const out = [el('div', 't', 'Week ' + a.md + ' – ' + b.md + (days.includes(dayName()) ? ' · this week' : ''))];
+    const out = [el('div', 't', zs('Week ' + a.md + ' – ' + b.md + (days.includes(dayName()) ? ' · this week' : ''), a.md + ' – ' + b.md + ' 这一周' + (days.includes(dayName()) ? ' · 本周' : '')))];
     if (!(w.usd > 0)) { out.push(el('div', 'dim', '没有用量记录')); return out; }
     const t = recTokens(w);
     out.push(el('div', 'sum', fmtUsd(w.usd) + ' · ' + w.used + ' 天有用量 · ' + t[0] + ' 次调用'));
@@ -2280,7 +2323,7 @@ function agyStatusBar(CFG) {
   const partCard = (name, model, m, dayUsd, r) => {
     const lb = dayLabel(name);
     const head = el('div', 't row k-' + (MODEL_COLOR[model] || 'muted'));
-    head.append(el('i'), el('span', '', model + ' · ' + (r && r.week ? 'week of ' + lb.md : lb.wd + ' ' + lb.md)));
+    head.append(el('i'), el('span', '', model + ' · ' + (r && r.week ? zs('week of ' + lb.md, lb.md + ' 那一周') : lb.wd + ' ' + lb.md)));
     const out = [head, el('div', 'sum', fmtUsd(m[0]) + (dayUsd > 0 ? '（占当天 ' + Math.round(m[0] / dayUsd * 100) + '%）' : '') + (m[1] ? ' · ' + m[1] + ' 次调用' : ''))];
     const cm = r && r.cli && r.cli.models[model];
     if (cm && (cm[0] > 0 || cm[1] > 0)) out.push(el('div', 'dim', '其中 agy CLI ' + fmtUsd(cm[0]) + ' · ' + cm[1] + ' 次调用'));
@@ -2348,11 +2391,11 @@ function agyStatusBar(CFG) {
     setTip(x, '关闭（Esc）');
     x.addEventListener('click', closePanel);
     const th = el('button', 'p-btn');
-    th.append(el('span', 'ic', 'palette'), 'theme');
+    th.append(el('span', 'ic', 'palette'), zt('theme'));
     setTip(th, '状态栏外观：配色、外形、进度条、信息密度');
     th.addEventListener('click', () => { S.panelView = 'look'; renderPanel(panel); });
     const sp = el('button', 'p-btn');
-    sp.append(el('span', 'ic', 'speed'), 'speed');
+    sp.append(el('span', 'ic', 'speed'), zt('speed'));
     setTip(sp, '生成速度：最近 30 天每个模型每天的 tok/s 中位数和首字时间');
     sp.addEventListener('click', () => { S.panelView = 'speed'; renderPanel(panel); });
     // 账号（v1.6）：打码邮箱 + 套餐；额度历史按账号分开记，钱和 token 是这台电脑上所有账号的合计
@@ -2363,7 +2406,7 @@ function agyStatusBar(CFG) {
     // 新版本（v1.7）：仓库 data/meta.json 的 latest 比装着的新就提示。代码不会自动更新，要自己下载安装包
     const rm = S.remote || {};
     const upEl = rm.meta && rm.version && verGt(rm.meta.latest, rm.version)
-      ? setTip(el('span', 'p-new', 'v' + rm.meta.latest + ' available'), '新版本 v' + rm.meta.latest + (rm.meta.date ? '（' + rm.meta.date + ' 发布）' : '') +
+      ? setTip(el('span', 'p-new', zs('v' + rm.meta.latest + ' available', '有新版本 v' + rm.meta.latest)), '新版本 v' + rm.meta.latest + (rm.meta.date ? '（' + rm.meta.date + ' 发布）' : '') +
         '，你装的是 v' + rm.version + '。\n到 GitHub 上 ncdeng/agy-zh-pack 项目的 Releases 页下载安装包，覆盖安装就行（每日记录和外观都保留）。' +
         '\n词典和价格平时会自动更新，不用为它们升级。')
       : null;
@@ -2418,7 +2461,7 @@ function agyStatusBar(CFG) {
         const part = el('div', 'p-part k-muted');
         part.style.height = (rest / max * 100) + '%';
         part.dataset.m = 'Other';
-        tips.set(part, () => [el('div', 't', (weekly ? 'week of ' + dayLabel(nm).md : dayLabel(nm).wd + ' ' + dayLabel(nm).md) + ' · 没按模型拆开的部分'), el('div', 'sum', fmtUsd(rest))]);
+        tips.set(part, () => [el('div', 't', (weekly ? zs('week of ' + dayLabel(nm).md, dayLabel(nm).md + ' 那一周') : dayLabel(nm).wd + ' ' + dayLabel(nm).md) + ' · 没按模型拆开的部分'), el('div', 'sum', fmtUsd(rest))]);
         col.append(part);
         top = part;
         const tt = totals.get('Other') || [0, 0];
@@ -2496,7 +2539,7 @@ function agyStatusBar(CFG) {
       const hr = el('tr');
       const heads = [['Date', ''], ['Cost', '按 API 标准价折算的花费（不是实际扣费）'], ['Convs', '当天动过的对话数（含子代理）'], ['Calls', '模型调用次数'], ['Tokens', 'token 合计 = 输入 + 缓存读 + 缓存写 + 输出'],
         ['In', '输入 token（不含缓存）'], ['Cache', '缓存读取 token'], ['Out', '输出 token（含思考）'], ['Hit', '缓存命中率 = 缓存读取 ÷（缓存读取 + 输入）'],
-        ...GROUPS.map(([, label]) => [label + ' wk', '当天用掉了多少个百分点的' + label + '每周额度\n' + RESET_MARK + ' = 那天这组每周额度被提前重置了（还没到原定的重置时间）'])];
+        ...GROUPS.map(([, label]) => [label + zs(' wk', ' 周'), '当天用掉了多少个百分点的' + label + '每周额度\n' + RESET_MARK + ' = 那天这组每周额度被提前重置了（还没到原定的重置时间）'])];
       for (const [h, t] of heads) { const th = el('th', '', h); setTip(th, t); hr.append(th); }
       thead.append(hr);
       const tbody = el('tbody');
@@ -2543,8 +2586,10 @@ function agyStatusBar(CFG) {
     const foot = el('div', 'p-foot');
     const tN = [0, 0, 0, 0, 0];
     for (const { r } of recs) recTokens(r).forEach((v, i) => { tN[i] += v; });
-    const l1 = el('div', 'k-cost', (isAll ? 'all ' + n + 'd ' : 'last ' + n + 'd ') + fmtUsd(total) + (tokSum(tN) ? ' · ' + fmtTok(tokSum(tN)) + ' tokens' : '') +
-      (usedDays.length ? ' · avg ' + fmtUsd(total / usedDays.length) + '/day · ' + usedDays.length + ' days' : ''));
+    const l1 = el('div', 'k-cost', zs((isAll ? 'all ' + n + 'd ' : 'last ' + n + 'd ') + fmtUsd(total) + (tokSum(tN) ? ' · ' + fmtTok(tokSum(tN)) + ' tokens' : '') +
+      (usedDays.length ? ' · avg ' + fmtUsd(total / usedDays.length) + '/day · ' + usedDays.length + ' days' : ''),
+    (isAll ? '全部 ' + n + ' 天 ' : '最近 ' + n + ' 天 ') + fmtUsd(total) + (tokSum(tN) ? ' · ' + fmtTok(tokSum(tN)) + ' token' : '') +
+      (usedDays.length ? ' · 日均 ' + fmtUsd(total / usedDays.length) + ' · ' + usedDays.length + ' 天有用量' : '')));
     setTip(l1, (isAll ? '从最早有记录的 ' + dayLabel(recs[recs.length - 1].nm).md + ' 起 ' : '最近 ') + n + ' 天合计（按 API 标准价折算）；平均值只算有用量的天' + (tokSum(tN) ? '\n' + tokTip(tN) + '，' + tN[0].toLocaleString() + ' 次调用' : ''));
     foot.append(l1);
     // 今天缓存没命中多花的钱（2026-11-24 加），按原因分开；点一下打开今天的明细、只看没命中的
@@ -2553,8 +2598,10 @@ function agyStatusBar(CFG) {
       // v2.0.17 精简：底部一行只写多花的钱、占比和最多的两个原因（不到 5 美分的不算），其余在悬停说明里
       const share = mt.total > 0 ? Math.round(mt.usd / mt.total * 100) : null;
       const top = MISS_ORDER.filter((k) => mt.by[k] && mt.by[k][1] >= 0.05).sort((a, b) => mt.by[b][1] - mt.by[a][1]).slice(0, 2);
-      const l2 = el('div', 'k-cost k-miss clk', 'cache miss today +' + fmtUsd(mt.usd) + (share != null ? ' (' + share + '%)' : '') +
-        (top.length ? ' · most: ' + top.map((k) => MISS_CAUSE[k][0] + ' ' + fmtUsd(mt.by[k][1])).join(', ') : '')); // 颜色和上面花费那一行一样
+      const l2 = el('div', 'k-cost k-miss clk', zs('cache miss today +' + fmtUsd(mt.usd) + (share != null ? ' (' + share + '%)' : '') +
+        (top.length ? ' · most: ' + top.map((k) => MISS_CAUSE[k][0] + ' ' + fmtUsd(mt.by[k][1])).join(', ') : ''),
+      '今天缓存没命中 +' + fmtUsd(mt.usd) + (share != null ? '（' + share + '%）' : '') +
+        (top.length ? ' · 最多：' + top.map((k) => zt(MISS_CAUSE[k][0]) + ' ' + fmtUsd(mt.by[k][1])).join('，') : ''))); // 颜色和上面花费那一行一样
       setTip(l2, '今天缓存没命中 ' + mt.n + ' 次，多花约 ' + fmtUsd(mt.usd) + (share != null ? '（占今天 ' + share + '%）' : '') + missTip(mt) + '\n\n点一下只看没命中的调用');
       l2.addEventListener('click', () => { S.panelView = 'calls'; S.callsDay = dayName(); S.callsMiss = true; renderPanel(panel); });
       foot.append(l2);
@@ -2568,7 +2615,7 @@ function agyStatusBar(CFG) {
     //   已用不到 5% 时误差很大，标 rough；额度按模型和 token 种类怎么折算 Google 没公布，这里按花费和 token 同比例推，只是参考。
     //   v2.0.17 精简（用户嫌小字太多）：底部一行只留“已用 → 预估”、重置时间、cap；悬停只写数，一类提醒只写一次，不再写账号（面板标题行有），
     //   原理和注意事项（家庭组共享、别的电脑也在用这个号时不准等）写在 README 的“每周额度预估”一节。
-    const projTx = (e) => (e.fullAt ? 'full ' + fmtWhen(e.fullAt) : Math.round(Math.min(e.proj, 9.99) * 100) + '%');
+    const projTx = (e) => (e.fullAt ? zs('full ' + fmtWhen(e.fullAt), fmtWhen(e.fullAt) + ' 用完') : Math.round(Math.min(e.proj, 9.99) * 100) + '%');
     const usedPct = (f) => (f > 0 && f < 0.005 ? '<1%' : Math.round(f * 100) + '%'); // 刚开始用（不到 0.5%）写 <1%，不写 0%
     // 花了多少、用满大约多少（v2.0.18 悬停精简：一行一件事，钱和 token 写在同一行）
     const capLines = (c, used) => (c && c.usd > 0 ? '\n花了 ' + fmtUsd(c.usd) + ' · ' + fmtTok(c.tok) + ' token' +
@@ -2579,8 +2626,8 @@ function agyStatusBar(CFG) {
       if (hb && hb.used > 0 && hb.reset > Date.now()) {
         const e5 = est5h(hb.used, hb.reset, 5 * 3600e3);
         const c5 = cap5(grp, hb.used, hb.reset);
-        const p5 = [label + ' 5h', usedPct(hb.used) + (e5 ? ' → est ' + projTx(e5) : ' used'), 'resets ' + fmtWhen(hb.reset)];
-        if (c5 && c5.cap) p5.push('cap ≈ ' + fmtUsd(c5.cap) + (c5.rough ? ' (rough)' : ''));
+        const p5 = [label + ' 5h', usedPct(hb.used) + (e5 ? zs(' → est ', ' → 预计 ') + projTx(e5) : zs(' used', ' 已用')), zs('resets ', '重置 ') + fmtWhen(hb.reset)];
+        if (c5 && c5.cap) p5.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(c5.cap) + (c5.rough ? zs(' (rough)', '（很粗）') : ''));
         let t5 = label + ' 5h 额度\n已用 ' + pctTx(hb.used) + ' · ' + hmOf(hb.reset) + ' 重置 · 还有 ' + leftTx(hb.reset - Date.now());
         if (e5) t5 += '\n' + (e5.fullAt ? '≈' + hmOf(e5.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(e5.proj, 9.99) * 100) + '%') + '（' + e5.basis + '）';
         t5 += capLines(c5, hb.used);
@@ -2594,12 +2641,12 @@ function agyStatusBar(CFG) {
       const est = started ? weekEst(wb.id) : null;
       const cap = started ? weekCap(grp, wb) : null;
       const er = started ? resetBefore(grp, wb.reset) : null; // 这个周期是不是一次提前重置之后开始的
-      const parts = [label + ' weekly'];
+      const parts = [label + zs(' weekly', ' 每周')];
       let tip = label + ' 周额度';
       if (started) {
-        parts.push(usedPct(wb.used) + (est ? ' → est ' + projTx(est) + (est.rough ? ' (rough)' : '') : ' used'));
-        parts.push('resets ' + fmtWhen(wb.reset));
-        if (cap && cap.cap) parts.push('cap ≈ ' + fmtUsd(cap.cap) + (cap.rough ? ' (rough)' : ''));
+        parts.push(usedPct(wb.used) + (est ? zs(' → est ', ' → 预计 ') + projTx(est) + (est.rough ? zs(' (rough)', '（很粗）') : '') : zs(' used', ' 已用')));
+        parts.push(zs('resets ', '重置 ') + fmtWhen(wb.reset));
+        if (cap && cap.cap) parts.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(cap.cap) + (cap.rough ? zs(' (rough)', '（很粗）') : ''));
         if (er) parts[parts.length - 1] += ' ' + RESET_MARK;
         tip += '\n已用 ' + pctTx(wb.used) + ' · ' + mdhm(wb.reset) + ' 重置 · 还有 ' + leftTx(wb.reset - Date.now());
         if (est) tip += '\n' + (est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') +
@@ -2611,7 +2658,7 @@ function agyStatusBar(CFG) {
         if (cap && cap.failed) tip += '\n首日 ' + cap.failed + ' 个对话没取到，可能少算';
         if (er) tip += '\n' + RESET_MARK + ' ' + mdhm(er.at) + ' 提前重置（之前用了 ' + pctTx(+er.from || 0) + '）';
       } else {
-        parts.push('not started');
+        parts.push(zs('not started', '未开始'));
         tip += '\n还没用过，第一次用时开始算';
       }
       // 以前的周期（2026-11-24 加）：每个周期这台电脑的花费 ÷ 结束前用掉的比例 = 那个周期的 cap，攒几个周期就能看出额度有没有变。
@@ -2913,7 +2960,7 @@ function agyStatusBar(CFG) {
     const back = el('button', 'p-btn', '← usage');
     setTip(back, '回到每日用量');
     back.addEventListener('click', () => { S.panelView = 'usage'; renderPanel(panel); });
-    head.append(back, setTip(el('span', 'p-title', 'Calls · ' + lb.wd + ' ' + lb.md), '这一天每次模型调用的明细，最新的在上面'));
+    head.append(back, setTip(el('span', 'p-title', zs('Calls · ', '调用明细 · ') + lb.wd + ' ' + lb.md), '这一天每次模型调用的明细，最新的在上面'));
     const sum = el('span', 'p-range', '');
     const x = el('button', 'p-btn p-x', '×');
     setTip(x, '关闭（Esc）');
@@ -3051,7 +3098,8 @@ function agyStatusBar(CFG) {
           tr.addEventListener('click', () => { conv = id; view = 'calls'; show = 600; redraw(); });
           tbody.append(tr);
         }
-        sum.textContent = agg.size + ' conversations · ' + rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (filtered)' : '') + (ms.usd >= 0.01 ? ' · miss +' + fmtUsd(ms.usd) : '');
+        sum.textContent = zs(agg.size + ' conversations · ' + rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (filtered)' : '') + (ms.usd >= 0.01 ? ' · miss +' + fmtUsd(ms.usd) : ''),
+          agg.size + ' 个对话 · ' + rows.length + ' 次调用 · ' + fmtUsd(total) + (filtered ? '（已筛选）' : '') + (ms.usd >= 0.01 ? ' · 没命中 +' + fmtUsd(ms.usd) : ''));
         setTip(sum, missLine);
       } else if (view === 'models') {
         // 按模型汇总（v2.0.15）：每个模型（界面名，思考档位不同的分开）一行：调用数、花费、输出、生成速度和首字时间。点一行回到明细、只看这个价目的调用
@@ -3081,7 +3129,8 @@ function agyStatusBar(CFG) {
           tr.addEventListener('click', () => { mdl = a.pn; view = 'calls'; show = 600; redraw(); });
           tbody.append(tr);
         }
-        sum.textContent = Object.keys(sm).length + ' models · ' + rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (filtered)' : '');
+        sum.textContent = zs(Object.keys(sm).length + ' models · ' + rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (filtered)' : ''),
+          Object.keys(sm).length + ' 个模型 · ' + rows.length + ' 次调用 · ' + fmtUsd(total) + (filtered ? '（已筛选）' : ''));
         setTip(sum, '生成速度 = 输出 token（含思考）÷（首字时间 + 生成用时），取中位数；最近 30 天的走势在每日用量面板的 speed 页');
       } else {
         const heads = [['Time', '调用开始的时间'], ['Conversation', '哪个对话（↳ 是子代理，CLI · 开头的是 agy CLI 的对话）'], ['Model', '模型（界面名；悬停看接口名和配置名）'], ['Cost', '按 API 标准价折算（不是实际扣费）'],
@@ -3119,16 +3168,18 @@ function agyStatusBar(CFG) {
           tbody.append(tr);
         }
         const nCostly = rows.filter((r) => costlyNote(costs.get(r))).length;
-        sum.textContent = rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (of ' + all.length + ')' : '') +
-          (nCostly ? ' · ' + nCostly + ' ≥ $' + COSTLY_USD.toFixed(2) : '') + (ms.usd >= 0.01 ? ' · miss +' + fmtUsd(ms.usd) : '');
+        sum.textContent = zs(rows.length + ' calls · ' + fmtUsd(total) + (filtered ? ' (of ' + all.length + ')' : '') +
+          (nCostly ? ' · ' + nCostly + ' ≥ $' + COSTLY_USD.toFixed(2) : '') + (ms.usd >= 0.01 ? ' · miss +' + fmtUsd(ms.usd) : ''),
+          rows.length + ' 次调用 · ' + fmtUsd(total) + (filtered ? '（共 ' + all.length + ' 次）' : '') +
+          (nCostly ? ' · ' + nCostly + ' 次 ≥ $' + COSTLY_USD.toFixed(2) : '') + (ms.usd >= 0.01 ? ' · 没命中 +' + fmtUsd(ms.usd) : ''));
         setTip(sum, (nCostly ? nCostly + ' 次调用单次 ≥ $' + COSTLY_USD.toFixed(2) + '（花费标红，悬停看原因）' : '') +
           (missLine ? (nCostly ? '\n\n' : '') + missLine + '\n命中率一格标黄的是没命中的调用，悬停看原因；“cache misses” 只看这些。' : ''));
         more.hidden = rows.length <= MAX;
         if (rows.length > MAX) {
           const left = rows.length - MAX;
-          const b1 = el('button', 'p-btn', 'show ' + Math.min(600, left) + ' more');
+          const b1 = el('button', 'p-btn', zs('show ' + Math.min(600, left) + ' more', '再显示 ' + Math.min(600, left) + ' 条'));
           b1.addEventListener('click', () => { show += 600; sig = ''; draw(lastRes); });
-          more.append(el('span', 'dim', MAX + ' of ' + rows.length + ' shown'), b1);
+          more.append(el('span', 'dim', zs(MAX + ' of ' + rows.length + ' shown', '已显示 ' + MAX + ' / ' + rows.length)), b1);
           if (left > 600) {
             const b2 = el('button', 'p-btn', 'show all');
             b2.addEventListener('click', () => { show = rows.length; sig = ''; draw(lastRes); });
@@ -3142,7 +3193,7 @@ function agyStatusBar(CFG) {
       wrap.dataset.view = view;
       // 往下翻过时保持看着的那几行不动（新调用加在最上面，表格变高多少就往下挪多少）；在顶部就留在顶部看最新的
       if (keep && keep.top > 0) wrap.scrollTop = keep.top + (wrap.scrollHeight - keep.h);
-      status.textContent = rows.length ? '' : 'no calls found for this day';
+      status.textContent = rows.length ? '' : zt('no calls found for this day');
       status.hidden = !!rows.length;
       // 和当天合计比：只在没按模型 / 对话筛选时比；按来源筛选时只和那一部分比（桌面版 / CLI）
       const dr = dayRecord(nm) || {};
@@ -3207,7 +3258,7 @@ function agyStatusBar(CFG) {
     }
     sec1.append(setTip(el('span', 'p-sect', 'Hourly'), '每小时每个模型的生成速度中位数；一个小时里算进速度的调用不到 ' + SPEED_MIN_N + ' 次的不画点，空了 2 小时以上的地方不连线。后台每 5 分钟算一次'), rseg);
     const hs = S.spdHours;
-    if (hs && hs.at) sec1.append(el('span', 'p-range', 'updated ' + pad(new Date(hs.at).getHours()) + ':' + pad(new Date(hs.at).getMinutes())));
+    if (hs && hs.at) sec1.append(el('span', 'p-range', zs('updated ', '更新于 ') + pad(new Date(hs.at).getHours()) + ':' + pad(new Date(hs.at).getMinutes())));
     panel.append(sec1);
     const hn = speedNow(null);
     const hser = hn ? hn.models.map((m) => {
@@ -3244,7 +3295,7 @@ function agyStatusBar(CFG) {
         const isNow = c === cNow;
         if (!isNow && (hr % 3 !== 0 || Math.abs(c - cNow) <= 1)) continue;
         const t = svgEl('text', { x: xOf(c), y: H - 4, 'text-anchor': 'middle' }, isNow ? 'today' : '');
-        t.textContent = isNow ? 'now' : pad(hr) + ':00';
+        t.textContent = isNow ? zt('now') : pad(hr) + ':00';
         hsvg.append(t);
       }
       const hlook = new Map(), hused = new Map();
@@ -3276,7 +3327,7 @@ function agyStatusBar(CFG) {
         const m = q.m, st = hlook.get(m.name);
         const slow = m.now != null && m.usual > 0 && m.now < m.usual * 0.6;
         const it = el('span', 'k-' + st.c + (st.dash ? ' dash' : ''));
-        it.append(el('i'), el('span', '', shortModel(m.name)), el('span', 'v' + (slow ? ' slow' : ''), 'now ' + (m.now != null ? m.now : '—') + (m.usual != null ? ' · usual ' + Math.round(m.usual) : '')));
+        it.append(el('i'), el('span', '', shortModel(m.name)), el('span', 'v' + (slow ? ' slow' : ''), zs('now ', '当前 ') + (m.now != null ? m.now : '—') + (m.usual != null ? zs(' · usual ', ' · 平时 ') + Math.round(m.usual) : '')));
         setTip(it, m.name + '\n现在（最近 60 分钟）：' + (m.now != null ? m.now + ' tok/s，' + m.nowN + ' 次调用' : '算进速度的调用不到 ' + SPEED_MIN_N + ' 次') +
           '\n平时（前 7 天每天中位数的中位数）：' + (m.usual != null ? Math.round(m.usual) + ' tok/s' : '还没有记录') + (slow ? '\n现在比平时慢 ' + Math.round((1 - m.now / m.usual) * 100) + '%' : ''));
         it.addEventListener('mouseenter', () => {
@@ -3289,7 +3340,7 @@ function agyStatusBar(CFG) {
       panel.append(lg);
     }
     const sec2 = el('div', 'p-sec');
-    sec2.append(setTip(el('span', 'p-sect', 'Daily median · last 30 days'), SPEED_DEF), setTip(el('span', 'p-range', have + (have === 1 ? ' day' : ' days') + ' recorded'), '最近 30 天里有速度记录的天数'));
+    sec2.append(setTip(el('span', 'p-sect', 'Daily median · last 30 days'), SPEED_DEF), setTip(el('span', 'p-range', zs(have + (have === 1 ? ' day' : ' days') + ' recorded', '已记录 ' + have + ' 天')), '最近 30 天里有速度记录的天数'));
     panel.append(sec2);
     // 还在补算的日子：最近 7 天里有调用、还没有速度记录的
     const pending = lastDays(SPEED_BACK_DAYS + 1).slice(1).filter((d) => { const r = dayRecord(d); return r && recTokens(r)[0] > 0 && !spdOf(d); }).length;
@@ -3338,7 +3389,7 @@ function agyStatusBar(CFG) {
         const last = i === cdays.length - 1;
         if (!last && cdays.length > 10 && new Date(d + 'T12:00:00').getDay() !== 1) return; // 10 天以内每天都写，再多只写周一和今天
         const t = svgEl('text', { x: xOf(i), y: H - 4, 'text-anchor': last ? 'end' : i === 0 ? 'start' : 'middle' }, last ? 'today' : '');
-        t.textContent = last ? 'today' : dayLabel(d).md;
+        t.textContent = last ? zt('today') : dayLabel(d).md;
         svg.append(t);
       });
       for (const k of models.slice().reverse()) { // 调用最多的最后画，在最上面
@@ -3433,7 +3484,7 @@ function agyStatusBar(CFG) {
     back.addEventListener('click', () => { S.panelView = 'usage'; renderPanel(panel); });
     const reset = el('button', 'p-btn', 'reset');
     setTip(reset, '全部恢复默认：Cometix / plain / thin / compact / 实心图标 / 在线更新开');
-    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT }));
+    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT, plang: S.look.plang })); // 语言不算外观，重置不动它
     const x = el('button', 'p-btn p-x', '×');
     setTip(x, '关闭（Esc）');
     x.addEventListener('click', closePanel);
@@ -3470,6 +3521,13 @@ function agyStatusBar(CFG) {
       r.append(setTip(el('span', 'lk-lab', lab), tip), ...buttons);
       return r;
     };
+    // 状态栏和面板的文字语言（v2.1）：English / 中文，默认 English；Antigravity 自己的界面汉化是另一个开关（插件面板的“中文界面”）
+    panel.append(row('language', '状态栏和这个面板的文字语言（默认 English）。Antigravity 界面本身的汉化在插件面板的“中文界面”里开关', ['en', 'zh'].map((v) => {
+      const b = el('button', 'p-btn' + (S.look.plang === v ? ' on' : ''), v === 'en' ? 'English' : '中文');
+      setTip(b, v === 'en' ? '英文（默认）' : '中文：标签、星期、说明句都换成中文；型号名、tok/s、TTFT 这些专名和单位不变');
+      b.addEventListener('click', () => S.setLook({ plang: v }));
+      return b;
+    })));
     for (const [key, [lab, zh, names]] of Object.entries(OPT_INFO)) {
       panel.append(row(lab, zh, LOOK_CHOICES[key].map((v) => {
         const b = el('button', 'p-btn' + (S.look[key] === v ? ' on' : ''), v);
@@ -3513,7 +3571,7 @@ function agyStatusBar(CFG) {
       return b;
     })));
     panel.append(el('div', 'lk-note', updStatus(S.remote)));
-    panel.append(el('div', 'lk-note', '配色跟着 Antigravity 的浅色 / 深色自动切换。选择保存在 look.json，所有窗口共用；点右上角 reset 恢复默认。'));
+    panel.append(el('div', 'lk-note', zs('配色跟着 Antigravity 的浅色 / 深色自动切换。选择保存在 look.json，所有窗口共用；点右上角 reset 恢复默认。', '配色跟着 Antigravity 的浅色 / 深色自动切换。选择保存在 look.json，所有窗口共用；点右上角“重置”恢复默认。')));
   };
 
   // 背景色取输入框一带不透明的颜色，和当前主题一致；取不到用 CSS 里的默认色
@@ -3686,7 +3744,7 @@ function agyStatusBar(CFG) {
     const at = ag && ag.lastAt > 0 ? ag.lastAt : (ph && ph.doneAt) || 0;
     if (!(at > 0)) return null;
     const d = new Date(at);
-    return seg('muted', ICON('check'), ['done ' + pad(d.getHours()) + ':' + pad(d.getMinutes())], '这个子代理最近一次模型调用结束的时间');
+    return seg('muted', ICON('check'), [zs('done ', '完成 ') + pad(d.getHours()) + ':' + pad(d.getMinutes())], '这个子代理最近一次模型调用结束的时间');
   };
   // ---------- 活动行和子代理行（2026-11-22 加，v1.6）：agy 正在做什么 ----------
   // 数据来自上面的 S.act（noteAct 从状态流里记的步骤）。只在页面里显示，不改任何请求。
@@ -3839,7 +3897,7 @@ function agyStatusBar(CFG) {
       } else row.push(runSeg('running'));
     } else {
       const end = (v && Math.max(...v.ks.map((k) => v.a.steps.get(k).t1 || v.a.steps.get(k).t0 || 0))) || ag.lastAt || 0;
-      const pieces = [startAt && end > startAt ? 'done ' + fmtDur(end - startAt) : 'done', v && v.a.total ? v.a.total + ' steps' : ''];
+      const pieces = [startAt && end > startAt ? zs('done ', '完成 ') + fmtDur(end - startAt) : 'done', v && v.a.total ? v.a.total + zs(' steps', ' 步') : ''];
       const g = seg('muted', ICON('check'), pieces, v ? '这个子代理做过的最后几步：\n' + timeline(v) : '这个子代理已经结束');
       g.classList.add('sst');
       row.push(g);
@@ -4623,7 +4681,7 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     out.quota.sort((a, b) => a.weekly - b.weekly);
     out.week = lastDays(7).reverse().map((d) => ({ day: d, usd: +((d === nm ? rec : dayRecord(d)) || {}).usd || 0 }));
     // 配色（v2.0.18）：插件面板和状态栏共用一个配色；pals 是每套配色给面板用的颜色，custom 是自定义的 4 个主色（look.colors）
-    out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [] };
+    out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [], plang: S.look.plang || 'en' };
     out.speed = speedNow(mainBar());
     // 今天缓存没命中（方案 A 的格子）：次数、多花的钱、今天合计（算占比）、按原因从多到少 [原因, 次数, 美元]
     const mo = missOfDay(nm);

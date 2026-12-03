@@ -221,8 +221,9 @@ function readLook() {
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
-  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
-  for (const k of ['zh', 'statusbar']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
+  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
+  // plang（v2.1，状态栏和面板的文字语言 en / zh）：旧版本的页面交来的外观里没有它，沿用文件里的
+  for (const k of ['zh', 'statusbar', 'plang']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
   if (pick.iconMap && typeof pick.iconMap === 'object') {
@@ -2091,6 +2092,16 @@ function setColors(mode, colors) {
   log(`custom colors ${mode}: ${colors ? JSON.stringify(colors) : 'cleared'}`);
   pushLook().catch(() => {});
 }
+// 插件面板的“状态栏和面板语言”（v2.1，issue #6）：en（默认）/ zh；只认这两个值，其余当作没传
+function setPlang(v) {
+  const p = v === 'zh' ? 'zh' : v === 'en' ? 'en' : null;
+  if (!p) return;
+  const l = readLook() || {};
+  if ((l.plang || 'en') === p) return;
+  saveLook({ ...l, plang: p, at: Date.now() });
+  log(`panel language: ${p}`);
+  pushLook().catch(() => {});
+}
 // 插件面板的“状态栏显示哪些项”（2026-11-27）：hide = 关掉的项目名（见 statusbar.js 的 BAR_ITEMS），空列表 = 全部显示
 function setHide(hide) {
   const l = readLook() || {};
@@ -2121,6 +2132,7 @@ globalThis.__agyZh = {
   setPal,
   setColors,
   setHide,
+  setPlang,
   // 在线更新：马上查一次
   checkRemoteNow: () => { remoteNextAt = 0; },
   // 在线更新开关（和 Theme 页的 updates 一样，存在 look.json）

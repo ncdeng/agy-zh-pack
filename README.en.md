@@ -90,6 +90,8 @@ Download the new package and run `一键安装` once. Your daily records and loo
 
 You can turn off each item under "显示 → 状态栏显示哪些项" (Display → Status bar items) in the plugin panel. All items are shown by default. An item that is turned off is also hidden in the subagent rows.
 
+The text of the status bar and the daily usage panel is in English by default. To get Chinese, choose "中文" under "显示 → 状态栏和面板语言" (Display → Status bar and panel language) in the plugin panel, or click "中文" on the `theme` page of the daily usage panel. Model names, `tok/s` and `TTFT` stay the same. Tooltips are in Chinese in both modes. This switch affects only the status bar and the panels. "中文界面" (Chinese UI) is a separate switch for the Antigravity interface itself.
+
 ## Plugin panel
 
 <img src="docs/images/panel.png" alt="Plugin panel" width="420">
@@ -100,7 +102,7 @@ You can turn off each item under "显示 → 状态栏显示哪些项" (Display 
 | Today | Four tiles: cost; 5h and weekly quota for the current model group (solid = used, light = projected use at reset, with spent money and the estimated full quota below); output speed in the last hour against usual; extra cost from cache misses. A tile turns yellow when something is off |
 | Current conversation | Total cost, context, compactions, cache hit rate |
 | Last 7 days | Switch between cost per day (click a bar for that day's calls) and output speed per hour |
-| Display | Chinese UI and status bar switches; status bar items; palette |
+| Display | Chinese UI and status bar switches; status bar and panel language; status bar items; palette |
 | Updates and startup | Plugin version and "检查" (Check); online dictionary and prices; what to do without the debugging port |
 | Advanced | Running state, file and signature check, memory, untranslated UI text |
 
@@ -135,6 +137,7 @@ Click `theme` at the top right of the daily usage panel. Changes apply at once, 
 | Detail | `compact`, `full` (context with its limit, cache with token count) | `compact` |
 | Icons | `material`, `outline`, `unicode` (no icon font), `off` | `material` |
 | Per-item icon | Each item has one alternative icon, for example a three-step gauge for output speed | Default icons |
+| Language | `English`, `中文` (text of the status bar and this panel) | `English` |
 
 - You can also change the palette under "显示 → 配色" (Display → Palette) in the plugin panel. The status bar, the daily usage panel and the plugin panel share one palette.
 - "自定义…" (Custom) lets you change 4 main colors: cost, 5h quota, weekly quota, and alert / over quota. Light and dark themes are stored separately. Click "还原成 <palette>" (Restore) or any palette to go back to its colors.
