@@ -98,7 +98,7 @@ function agyI18n(DICT, RULES, OPTS) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 12;
+  const VERSION = 13;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
@@ -305,15 +305,22 @@ function agyI18n(DICT, RULES, OPTS) {
     }
   };
 
+  // 回调是在改动之后才执行的（微任务）。节点在回调执行前已经被移出页面时（状态栏、面板在同一轮里连续重画很常见），
+  // “在不在排除区域”靠祖先上的 data-agy-no-i18n 标记来判断，离开页面后祖先里没有标记了，会被当成普通界面文字：
+  // 我们自己面板里的 Daily usage、Date、Cost 因此一直被记进“没翻译”（v13 修）。没连着页面的节点没人看得见，直接跳过；
+  // 以后它再被挂回页面，会有新的改动通知。isConnected 不是 false（包括测试里的假节点没有这个属性）才处理。
+  const gone = (n) => n.isConnected === false;
   const onMutations = (muts) => {
     if (paused) return;
     for (const m of muts) {
       if (m.type === 'characterData') {
+        if (gone(m.target)) continue;
         doText(m.target, false);
       } else if (m.type === 'childList') {
         // 先处理删掉的：设置原文提示的文字节点没了，提示就过时了（新加的节点是报错的话，下面会重新设置）
         for (const n of m.removedNodes) if (n.nodeType === 3) markOrig(m.target, null, n);
         for (const n of m.addedNodes) {
+          if (gone(n)) continue;
           if (n.nodeType === 3) doText(n, false);
           else if (n.nodeType === 1) {
             if (!isExcluded(n)) walk(n);
@@ -324,7 +331,7 @@ function agyI18n(DICT, RULES, OPTS) {
           }
         }
       } else if (m.type === 'attributes') {
-        if (!isAttrExcluded(m.target)) doAttr(m.target, m.attributeName);
+        if (!gone(m.target) && !isAttrExcluded(m.target)) doAttr(m.target, m.attributeName);
       }
     }
   };

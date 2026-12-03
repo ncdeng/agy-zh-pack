@@ -42,6 +42,78 @@ test('词典和规则：整段、日期规则、评论条数', () => {
   assert.deepEqual(out, ['即将下线', '11 月 30 日下线', '12 月 1 日下线', '1 条评论', '12 条评论', DICT.Comments]);
 });
 
+// ---------- 改动通知（MutationObserver）：节点在回调执行前已经被移出页面（v13） ----------
+// 状态栏、面板在同一轮里连续重画时，第一轮的节点到回调执行时已经离开页面，祖先里的 data-agy-no-i18n 标记找不到了，
+// 过去会把我们自己面板里的 Daily usage、Date、Cost 当成没翻译的界面文字记下来。
+function runMutations(build) {
+  let cb = null;
+  const mk = (extra) => ({ nodeType: 1, closest: () => null, matches: () => false, hasAttribute: () => false, getAttribute: () => null,
+    setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [], ...extra });
+  const body = mk({});
+  let walkList = [];
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+  globalThis.MutationObserver = class { constructor(f) { cb = f; } observe() {} disconnect() {} };
+  globalThis.document = {
+    documentElement: {}, body, addEventListener() {},
+    createTreeWalker: () => { let i = 0; return { nextNode: () => walkList[i++] || null }; },
+  };
+  const agyI18n = new Function(read('i18n/translator.js') + '\nreturn agyI18n;')();
+  agyI18n(DICT, RULES);
+  const api = globalThis.window.__agyI18n;
+  api.takeMissing(); // 开始时的整页扫描不算
+  const ctx = { mk, setWalk: (l) => { walkList = l; }, fire: (muts) => cb(muts), api };
+  build(ctx);
+  return api.takeMissing().map((x) => x[1] || x.t || x);
+}
+const LABEL = 'Brand new label here';
+
+test('改动通知：加进来的元素已经离开页面（isConnected 为 false）就不处理，不记成没翻译；还连着页面的照常记（对照）', () => {
+  for (const [connected, want] of [[false, []], [true, [LABEL]], [undefined, [LABEL]]]) {
+    const miss = runMutations(({ mk, setWalk, fire }) => {
+      const d = mk({ isConnected: connected });
+      setWalk([{ nodeType: 3, nodeValue: LABEL, parentElement: d }]);
+      fire([{ type: 'childList', target: d, addedNodes: [d], removedNodes: [] }]);
+    });
+    assert.deepEqual(miss, want, 'isConnected = ' + connected);
+  }
+});
+
+test('改动通知：加进来的文字节点、文字内容变化、属性变化，离开页面了都不处理；还连着页面的照常处理（对照）', () => {
+  for (const [connected, want] of [[false, []], [true, [LABEL]]]) {
+    const parent = (extra) => ({ nodeType: 1, closest: () => null, matches: () => false, hasAttribute: () => false, getAttribute: () => null,
+      setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [], isConnected: connected, ...extra });
+    // 加进来的文字节点
+    assert.deepEqual(runMutations(({ fire }) => {
+      const t = { nodeType: 3, nodeValue: LABEL, parentElement: parent(), isConnected: connected };
+      fire([{ type: 'childList', target: t.parentElement, addedNodes: [t], removedNodes: [] }]);
+    }), want, '文字节点 ' + connected);
+    // 文字内容变化
+    assert.deepEqual(runMutations(({ fire }) => {
+      const t = { nodeType: 3, nodeValue: LABEL, parentElement: parent(), isConnected: connected };
+      fire([{ type: 'characterData', target: t }]);
+    }), want, '文字变化 ' + connected);
+    // 属性变化（title）
+    assert.deepEqual(runMutations(({ fire }) => {
+      const e = parent({ getAttribute: (a) => (a === 'title' ? LABEL : null) });
+      fire([{ type: 'attributes', target: e, attributeName: 'title' }]);
+    }), want, '属性 ' + connected);
+  }
+});
+
+test('改动通知：同一批里先加进来、后来被移出、又挂回页面的元素，按挂回页面那次处理（不丢翻译）', () => {
+  const miss = runMutations(({ mk, setWalk, fire }) => {
+    const gone = mk({ isConnected: false });
+    const back = mk({ isConnected: true });
+    setWalk([{ nodeType: 3, nodeValue: LABEL, parentElement: back }]);
+    fire([
+      { type: 'childList', target: gone, addedNodes: [gone], removedNodes: [] }, // 第一次加进来：到回调时已离开页面，跳过
+      { type: 'childList', target: back, addedNodes: [back], removedNodes: [] }, // 又挂回来：处理
+    ]);
+  });
+  assert.deepEqual(miss, [LABEL]);
+});
+
 test('Antigravity 2.35.2 的新文字：换模型的提示、附带提问的来源、上下文用量条、排队消息里等后台任务', () => {
   const { out } = run([
     'Applies to messages sent after this turn', 'Copied to clipboard', 'Started from', 'Started during “Godot 4.7 Engineer”',
@@ -102,5 +174,5 @@ test('记下没翻译的界面文字：过滤路径、网址、邮箱、文件�
     ['Reviewer', 'Reviewer'],
   ]);
   assert.deepEqual(api.takeMissing(), [], '取走以后清空');
-  assert.equal(api.version, 12);
+  assert.equal(api.version, 13);
 });
