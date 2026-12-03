@@ -55,6 +55,21 @@ test('Antigravity 2.35.2 的新文字：换模型的提示、附带提问的来�
   ]);
 });
 
+test('Antigravity 2.37.0 的新文字：升级提示、额度弹窗、项目菜单、折叠行；重置倒计时和子智能体数量按规则翻', () => {
+  const { out } = run([
+    'Add & apply', 'Higher limits on AI Ultra', 'Upgrade for highest rate limits', 'Weekly limit', '5h limit', '% left',
+    'Resets in 4d 18h', 'Resets in 3h 4m', 'Resets in 2d', 'Resets in 5h', 'Resets in 30m',
+    '1 subagent running', '2 subagents running', 'Fold lines 7-14', 'Delete Project', 'Search Projects',
+    'Resets in soon', 'Fold lines a-b',
+  ]);
+  assert.deepEqual(out, [
+    '添加并应用', 'AI Ultra 享有更高限额', '升级以获得最高速率限制', '每周额度', '5 小时额度', '% 剩余',
+    '4 天 18 小时后重置', '3 小时 4 分钟后重置', '2 天后重置', '5 小时后重置', '30 分钟后重置',
+    '1 个子智能体运行中', '2 个子智能体运行中', '折叠第 7-14 行', '删除项目', '搜索项目',
+    null, null, // 规则只认数字，别的写法不翻（也不乱翻）
+  ]);
+});
+
 test('按句翻译：每句都翻得出来才用，有一句翻不出来整段保持英文', () => {
   const { out } = run([
     'Use Hydrogen for better quality with lower quota usage. Leaving on Dec 15.',

@@ -21,7 +21,7 @@ A Chinese plugin for Antigravity Desktop: a full Simplified Chinese UI, plus a u
 ## Highlights
 
 - **8 palettes × 3 shapes**: Cometix (the default, from the cometix preset of Haleclipse's ccline), Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Dracula and Mono. Shapes: `plain`, `pill` and `powerline`; quota bars: `thin`, `cells` and `ring`. Every palette has a light and a dark version that follow Antigravity. You can pick your own colors for cost, 5h quota, weekly quota and alerts.
-- **Full Chinese UI**: menus, settings, buttons, hints and the Swarm panel, with 3659 dictionary entries and 133 rules. Conversations, code and file names stay as they are. Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch back to English at any time.
+- **Full Chinese UI**: menus, settings, buttons, hints and the Swarm panel, with 3687 dictionary entries and 140 rules. Conversations, code and file names stay as they are. Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch back to English at any time.
 - **Usage at a glance**: two lines above the input box show the model (with the name the API actually returns), context, cache hits, conversation cost, today's cost, time to first token, output speed, and the 5h and weekly quotas. Each subagent gets its own line.
 - **Will the quota last**: projects how much of each quota you will have used at reset, and when it runs out if it will. From your spending, it also estimates what the full 5h and weekly quotas are worth.
 - **Daily usage panel**: cost for 7 days, 30 days or all history, tokens and quota per day, every call in detail, and output speed per model.
