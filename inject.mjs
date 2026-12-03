@@ -222,7 +222,7 @@ function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
   for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
-  // plang（v2.1，状态栏和面板的文字语言 en / zh）：旧版本的页面交来的外观里没有它，沿用文件里的
+  // plang（v2.0.24，状态栏和面板的文字语言 en / zh）：旧版本的页面交来的外观里没有它，沿用文件里的
   for (const k of ['zh', 'statusbar', 'plang']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
@@ -2092,7 +2092,7 @@ function setColors(mode, colors) {
   log(`custom colors ${mode}: ${colors ? JSON.stringify(colors) : 'cleared'}`);
   pushLook().catch(() => {});
 }
-// 插件面板的“状态栏和面板语言”（v2.1，issue #6）：en（默认）/ zh；只认这两个值，其余当作没传
+// 插件面板的“状态栏和面板语言”（v2.0.24，issue #6）：en（默认）/ zh；只认这两个值，其余当作没传
 function setPlang(v) {
   const p = v === 'zh' ? 'zh' : v === 'en' ? 'en' : null;
   if (!p) return;

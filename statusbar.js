@@ -1091,7 +1091,7 @@ function agyStatusBar(CFG) {
   // 外观仿 CCometixLine 的 cometix 预设：每项“彩色图标 + 同色文字”，项之间用浅灰竖线分隔，
   // 同一项里的数值用“ · ”连接。主代理两行，每个在跑的子代理一行（跑完 10 秒后收起）。图标用 Google Fonts 的 Material Symbols。
   // 配色：浅色主题用 Catppuccin Latte（几种偏淡的颜色调深了），深色主题用 Catppuccin Mocha。
-  // ---------- 状态栏和面板的文字语言（v2.1，issue #6） ----------
+  // ---------- 状态栏和面板的文字语言（v2.0.24，issue #6） ----------
   // look.plang：'en'（默认，原来的样子）/ 'zh'。中文版把英文标签、星期、带数字的说明换成中文；悬停说明本来就是中文，不动。
   // zt(s)：整段精确匹配的标签；zs(en, zh)：带数字的句子，两种写法都先算好再挑。（不叫 L：速度页里有个局部变量 L）
   // el() 生成的文字自动过一遍 zt，但图标元素（class 含 ic）除外：那里的文字是字体连字名（palette、speed……），翻了图标就坏了。
@@ -1217,7 +1217,7 @@ function agyStatusBar(CFG) {
     dense: ['compact', 'full'],
     icons: ['material', 'outline', 'unicode', 'off'],
     online: ['auto', 'off'], // v1.7：在线更新词典和价格（不是外观，但跟外观一起存、一起同步到各窗口）
-    plang: ['en', 'zh'], // v2.1：状态栏和每日面板的文字语言（默认英文；中文版见 ZH_UI）
+    plang: ['en', 'zh'], // v2.0.24：状态栏和每日面板的文字语言（默认英文；中文版见 ZH_UI）
   };
   const cleanLook = (o) => {
     const l = { ...LOOK_DEFAULT, iconMap: {}, hide: [] };
@@ -3521,7 +3521,7 @@ function agyStatusBar(CFG) {
       r.append(setTip(el('span', 'lk-lab', lab), tip), ...buttons);
       return r;
     };
-    // 状态栏和面板的文字语言（v2.1）：English / 中文，默认 English；Antigravity 自己的界面汉化是另一个开关（插件面板的“中文界面”）
+    // 状态栏和面板的文字语言（v2.0.24）：English / 中文，默认 English；Antigravity 自己的界面汉化是另一个开关（插件面板的“中文界面”）
     panel.append(row('language', '状态栏和这个面板的文字语言（默认 English）。Antigravity 界面本身的汉化在插件面板的“中文界面”里开关', ['en', 'zh'].map((v) => {
       const b = el('button', 'p-btn' + (S.look.plang === v ? ' on' : ''), v === 'en' ? 'English' : '中文');
       setTip(b, v === 'en' ? '英文（默认）' : '中文：标签、星期、说明句都换成中文；型号名、tok/s、TTFT 这些专名和单位不变');

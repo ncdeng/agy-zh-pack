@@ -1,4 +1,4 @@
-// 状态栏和每日面板的语言开关（v2.1，GitHub issue #6）：look.plang = 'en'（默认）/ 'zh'
+// 状态栏和每日面板的语言开关（v2.0.24，GitHub issue #6）：look.plang = 'en'（默认）/ 'zh'
 // 覆盖：statusbar.js 的校验和翻译助手（zt / zs / el）、字典里没有重复和漏项、inject.mjs 的 saveLook / setPlang、插件面板和 Theme 页的接线
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
