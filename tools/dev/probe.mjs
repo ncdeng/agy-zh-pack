@@ -200,6 +200,11 @@ CMDS.plugin = async () => {
   const c = await connect(isPluginPanel, '插件面板');
   if (!c) throw Error('没找到插件面板：先打开 Antigravity 右上角的插件菜单 → agy-zh');
   try {
+    // 先让面板重新取一次状态再读（2026-12-07）：面板收起时宽高为 0，按设计不轮询，画着的可能是很久以前的状态。
+    // v2.0.26 更新后就是这样：面板停在新插件进程刚起、还在等锁那 2 秒画的“没连上”，探针照读，报了一个假的“没连上”。
+    // refresh() 是面板页面自己的函数（lib/panel.mjs），取不到状态时它在 #msg 里写一行带 data-conn 的提示
+    const fresh = await c.ev(`typeof refresh === 'function' ? refresh().then(() => { const m = document.querySelector('#msg [data-conn]'); return m ? m.textContent.trim() : 'ok'; }) : 'no refresh()'`);
+    if (fresh !== 'ok') say('  刷新面板：' + fresh);
     const v = await until(c, `(() => { const n = document.getElementById('s-now'); if (!n || !n.textContent.trim()) return null;
       const q = (s) => [...document.querySelectorAll(s)], tx = (e) => (e ? e.textContent.trim() : '');
       return { pill: tx(document.getElementById('pill')), banners: q('.banner .t b').map(tx), conv: [tx(n.querySelector('.conv .ttl')), tx(n.querySelector('.conv .run'))].filter(Boolean).join(' · '), nums: tx(n.querySelector('.conv .nums')),
@@ -230,7 +235,9 @@ CMDS.plugin = async () => {
     }
     // 方案 A（v2.0.15）：状态栏开着时不放预览，有数据时“今天”是四个格子
     const bad = !v.empty && v.tiles.length < 4;
-    return { ok: bad ? 'WARN' : 'OK', note: bad ? '“今天”只有 ' + v.tiles.length + ' 个格子' : v.pill };
+    // 刷新以后还是“没连上”（调试端口没开）或“待命”（另有注入程序占着锁）：是真的没在工作（原来照样标 OK）
+    const down = /没连上|待命/.test(v.pill);
+    return { ok: bad || down ? 'WARN' : 'OK', note: down ? '面板顶部：' + v.pill : bad ? '“今天”只有 ' + v.tiles.length + ' 个格子' : v.pill };
   } finally { c.close(); }
 };
 CMDS.check = async () => {
