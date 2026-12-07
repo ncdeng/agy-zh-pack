@@ -369,6 +369,8 @@ function convFiles() {
   return out;
 }
 let costSyncAt = 0;
+// 这个进程里第一次扫完 agy CLI 的库没有（2026-12-07 加，见 cliFirstScan）。放在这里（比 recentHistory 早）：推给页面的历史要带上它
+let cliFirstDone = false;
 // 每次同步：交给页面今天动过的对话和最近 31 天的历史，读回页面的账本和额度，再更新历史
 const QUOTA_EXPR = `S.quota && Array.isArray(S.quota.groups) ? { at: S.quota.at, acct: S.account || null, buckets: S.quota.groups.flatMap((g) => (g.buckets || []).map((b) =>
   ({ id: b.bucketId, w: b.window, rf: b.remainingFraction, reset: b.resetTime, dis: b.disabled, name: g.displayName }))) } : null`;
@@ -744,7 +746,9 @@ function recentHistory(n = HISTORY_PUSH_DAYS) {
   const from = keys.length ? new Date(keys[0] + 'T00:00:00').getTime() : 0;
   const resets = h.cur ? (h.resets || []).filter((e) => e.k === h.cur && e.at >= from).map(({ k, ...e }) => e) : [];
   const cycles = h.cur ? (h.cycles || []).filter((e) => e.k === h.cur && e.end >= from).map(({ k, ...e }) => e) : [];
-  return { at: Date.now(), days, resets, cycles, acct: h.cur && h.accts ? { ...h.accts[h.cur], key: h.cur } : null, est: h.cur ? weeklyEstimate(h.cur) : null };
+  // cliReady（2026-12-07）：这个进程扫完 CLI 的库没有。没扫完时 days 里最近几天的 CLI 用量可能是旧的（Antigravity 关着时 CLI 用掉的还没算进来）
+  return { at: Date.now(), days, resets, cycles, acct: h.cur && h.accts ? { ...h.accts[h.cur], key: h.cur } : null, est: h.cur ? weeklyEstimate(h.cur) : null,
+    cliReady: cliFirstDone };
 }
 
 // ---------- 细粒度额度读数（2026-11-22 加，v1.6） ----------
@@ -1014,7 +1018,26 @@ const CLI_SCAN_MS = 30000;
 const CLI_CALLS_KEEP_MS = 32 * 86400e3;
 const cliCache = new Map(); // 文件名 → { mtime, calls: [[时间, 模型名, 输入, 缓存读, 缓存写, 输出, 首字秒, 生成秒, 界面名, 请求 ID]] }
 let cliBusy = false;
-let cliScanAt = Date.now() - CLI_SCAN_MS + 20000; // 启动 20 秒后第一次扫
+let cliScanAt = Date.now() - CLI_SCAN_MS + 3000; // 启动 3 秒后第一次扫（原来 20 秒，见 cliFirstScan）
+// 第一次扫完以前（2026-12-07 加）：cliCache 是空的，SqliteDb 也还没加载，这时页面来要某一天 CLI 的明细，原来交回 0 行，
+// 页面当成“那天没有 CLI 调用”，周期开始那天的 CLI 花费就少算了；那时推给页面的历史里也没有 Antigravity 关着时 CLI 用掉的。
+// 12-07 实测：Antigravity 10:36:54 启动，10:36:59 要的几天都是 0 行，周花费实际 $104，面板先后显示 $50、$69，约 5 分钟后才补上。
+// 现在：要明细时先等第一次扫完（最多 CLI_FIRST_WAIT_MS，等不到就照常交、带 ready = false，页面过一会儿再要）；
+// 扫完马上推一次历史（syncCost），历史和明细都带上扫完没有（cliReady / ready），页面没扫完时标“还在统计”。
+// 没装 CLI、node:sqlite 用不了时 scanCli 一开头就返回，也算扫完
+const CLI_FIRST_WAIT_MS = 30000;
+const cliFirstWaiters = [];
+function cliFirstScan() {
+  if (cliFirstDone) return Promise.resolve(true);
+  if (!cliBusy) {
+    cliScanAt = Date.now();
+    scanCli().catch((e) => log(`cli usage scan failed: ${e.message}`));
+  }
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), CLI_FIRST_WAIT_MS);
+    cliFirstWaiters.push(() => { clearTimeout(t); resolve(true); });
+  });
+}
 // 只看动过的库（2026-11-28）：原来每 30 秒把 conversations 下面 300 多个库和它们的 -wal 都 stat 一遍，
 // 11-28 给插件进程采样，这一项占它空闲开销的一半（Windows 上一次 stat 约 60 微秒，每次扫约 40 毫秒，几乎都花在 stat 上）。
 // 改成 fs.watch 记下动过的文件（cliDirty），平时只看这些和没见过的库；每 10 分钟仍全部看一遍，防 fs.watch 漏报。
@@ -1213,6 +1236,11 @@ async function scanCli() {
     }
   } finally {
     cliBusy = false;
+    if (!cliFirstDone) { // 第一次扫完：等着的明细请求可以回答了，含今天 CLI 用量的历史马上（3 秒内）推给页面
+      cliFirstDone = true;
+      costSyncAt = 0;
+      for (const f of cliFirstWaiters.splice(0)) f();
+    }
   }
 }
 // CLI 对话的标题（2026-11-24 改）：先查 CLI 自己的对话摘要库 conversation_summaries.db（title；没有就用 preview =
@@ -1291,7 +1319,7 @@ async function cliCallsFor(day) {
   const titles = cliTitles();
   for (const id of Object.keys(convs)) convs[id] = titles[id] || '';
   rows.sort((a, b) => b[0] - a[0]);
-  return { day, rows, convs, at: Date.now() };
+  return { day, rows, convs, at: Date.now(), ready: cliFirstDone }; // ready = false：还没扫完 CLI 的库，rows 可能不全（见 cliFirstScan）
 }
 // 页面经 Runtime.addBinding 加的 window.__agyZhAsk(JSON) 来要数据（2026-11-24 加）。只认两种：
 //   { t: 'cli-calls', day: 'YYYY-MM-DD' } → 调页面的 S.setCliCalls（某一天 CLI 的调用明细）；
@@ -1302,6 +1330,7 @@ async function onPageAsk(sess, payload) {
   try { q = JSON.parse(String(payload || '').slice(0, 200)); } catch { return; }
   let expr = '';
   if (q && q.t === 'cli-calls' && /^\d{4}-\d{2}-\d{2}$/.test(String(q.day))) {
+    await cliFirstScan(); // 第一次扫完以前交回的明细是空的，先等（见 cliFirstScan）
     expr = `window.__agyStats && window.__agyStats.setCliCalls && window.__agyStats.setCliCalls(${JSON.stringify(await cliCallsFor(q.day))})`;
   } else if (q && q.t === 'history-all') {
     expr = `window.__agyStats && window.__agyStats.setHistoryAll && window.__agyStats.setHistoryAll(${JSON.stringify(recentHistory(HISTORY_KEEP_DAYS))})`;
@@ -1408,7 +1437,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.25';
+const PACK_VERSION = '2.0.26';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1633,8 +1662,10 @@ const ASK_BINDING = '__agyZhAsk';
 // （无头 Edge 实测；Antigravity 2.35.2 里注入程序自动刷新刚打开的窗口以后，主窗口没有这个函数，CLI 调用明细、all 历史、
 // 检查点日志、切英文都要不到数据）。不开 Runtime 域：开了以后应用的每条 console 输出都会发过来。
 // 改成每次页面加载完（Page.domContentEventFired，Page 域本来就开着）再挂一次；已经挂着的再挂一次没有影响。
+// 顺带让下一次轮询（3 秒内）就推历史（2026-12-07）：刷新后的页面只有登记脚本时带的旧历史，原来最多要等 30 秒才换成新的
 const rebindOnLoad = (m, send) => {
   if (m.method !== 'Page.domContentEventFired') return false;
+  costSyncAt = 0;
   send('Runtime.addBinding', { name: ASK_BINDING }).catch(() => {});
   return true;
 };

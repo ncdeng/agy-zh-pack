@@ -1472,7 +1472,8 @@ function agyStatusBar(CFG) {
       if (reset > 0) lines.push(mdhm(reset) + ' 重置 · 还有 ' + leftTx(reset - Date.now()));
       if (paceText) lines.push(paceText);
       if (est) lines.push((est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') + '（' + est.basis + (est.rough ? '，很粗' : '') + '）');
-      if (cap && cap.usd > 0) lines.push('花了 ' + fmtUsd(cap.usd) + (cap.cap ? ' · 用满 ≈ ' + fmtUsd(cap.cap) + (cap.rough ? '（很粗）' : '') : ''));
+      if (cap && cap.usd > 0) lines.push('花了 ' + fmtUsd(cap.usd) + (cap.cap ? ' · 用满 ≈ ' + fmtUsd(cap.cap) + (cap.rough ? '（很粗）' : '') : '') +
+        (cap.exact === false ? '（还在统计）' : ''));
       if (est && weekly) lines.push(SHARE_NOTE);
       if (S.account) lines.push('账号 ' + S.account.m + (S.account.t ? '（' + S.account.t + '）' : ''));
       const tip = lines.join('\n');
@@ -2164,6 +2165,24 @@ function agyStatusBar(CFG) {
   const inRange = (at, from, to) => at >= from && at < to;
   // 那天桌面版花了多少（有 agy CLI 的天 usd 含 CLI，桌面版的在 deskUsd）
   const deskUsdOf = (nm) => { const r = dayRecord(nm) || {}; return r.cli ? +r.deskUsd || 0 : +r.usd || 0; };
+  // 那天 agy CLI 的明细还没到齐（2026-12-07 加）：注入程序刚启动、还没扫完 CLI 的库时交回的明细是空的（ready = false），
+  // 原来当成“那天没有 CLI 调用”，周期开始那天的 CLI 花费就少算了（12-07 实测周花费 $104，刚启动时先后显示 $50、$69，约 5 分钟后才补上）。
+  // 没到齐 = 没有扫完以后交来的明细，而且那天有 CLI 调用（每天的汇总里有），或者注入程序还没扫完（S.history.cliReady = false，那天有没有还不知道）
+  const cliPending = (nm) => {
+    const c = (S.cliCalls || {})[nm];
+    if (c && c.ready !== false) return false;
+    if (S.history && S.history.cliReady === false) return true;
+    const r = (dayRecord(nm) || {}).cli;
+    return !!(r && (+r.calls > 0 || +r.usd > 0));
+  };
+  // 没到齐时再要一次那天的明细：同一天最多 10 秒一次（原来只在桌面版那部分重取时才要，以前的天 1 小时一次）。
+  // 不动 S.cliWant，免得和开着的调用明细抢
+  S.cliAskAt = S.cliAskAt || {};
+  const askCliDay = (nm) => {
+    if (Date.now() - (S.cliAskAt[nm] || 0) < 10000) return;
+    S.cliAskAt[nm] = Date.now();
+    try { if (typeof window.__agyZhAsk === 'function') window.__agyZhAsk(JSON.stringify({ t: 'cli-calls', day: nm })); } catch (e) {}
+  };
   const callsPart = (grp, nm, from, to) => {
     const k = grp + '|' + nm + '|' + from + '|' + to;
     const c = S.capPart[k] || (S.capPart[k] = { at: 0, busy: false, desk: null, retry: false });
@@ -2193,6 +2212,9 @@ function agyStatusBar(CFG) {
     }
     if (!c.desk) return null;
     let usd = c.desk.usd, tok = c.desk.tok;
+    // wait：CLI 的明细还没到齐，这次只算了已经到的部分（调用方标“还在统计”），并且马上再要一次
+    const wait = cliPending(nm);
+    if (wait) askCliDay(nm);
     for (const r of cliRows(nm)) {
       if (!inRange(r.at, from, to)) continue;
       const cc = callCost(r.usage, r.resp, r.at);
@@ -2200,12 +2222,13 @@ function agyStatusBar(CFG) {
       usd += cc.usd || 0;
       tok += cc.inp + cc.cr + cc.cw + cc.out;
     }
-    return { usd, tok, failed: c.desk.failed };
+    return { usd, tok, failed: c.desk.failed, wait };
   };
   // 一段时间（start～end，end 可以是 Infinity = 到现在）里某一组模型的花费和 token：整天都在里面的按那天的合计，
-  // 只有一部分在里面的那天按每次调用的时间（callsPart）。exact = false：有的天还没按调用时间算好，暂时按整天算的
+  // 只有一部分在里面的那天按每次调用的时间（callsPart）。exact = false：数字还会变——有的天还没按调用时间算好、暂时按整天算的，
+  // 或者 agy CLI 的数据还没到齐（2026-12-07 加：注入程序还没扫完 CLI 的库，历史里最近几天的 CLI 用量可能是旧的；或者 callsPart 的 wait）
   const cycleCost = (grp, start, end) => {
-    let usd = 0, tok = 0, exact = true, failed = 0;
+    let usd = 0, tok = 0, exact = !(S.history && S.history.cliReady === false), failed = 0;
     const d = new Date(start);
     d.setHours(12, 0, 0, 0);
     const today = dayName();
@@ -2221,7 +2244,7 @@ function agyStatusBar(CFG) {
       if (start <= d0 && end >= d1) whole();
       else {
         const p = callsPart(grp, nm, Math.max(start, d0), end >= d1 ? Infinity : end);
-        if (p) { usd += p.usd; tok += p.tok; failed += p.failed; } else { exact = false; whole(); }
+        if (p) { usd += p.usd; tok += p.tok; failed += p.failed; if (p.wait) exact = false; } else { exact = false; whole(); }
       }
       if (nm === today) break;
       d.setDate(d.getDate() + 1);
@@ -2619,7 +2642,8 @@ function agyStatusBar(CFG) {
     const usedPct = (f) => (f > 0 && f < 0.005 ? '<1%' : Math.round(f * 100) + '%'); // 刚开始用（不到 0.5%）写 <1%，不写 0%
     // 花了多少、用满大约多少（v2.0.18 悬停精简：一行一件事，钱和 token 写在同一行）
     const capLines = (c, used) => (c && c.usd > 0 ? '\n花了 ' + fmtUsd(c.usd) + ' · ' + fmtTok(c.tok) + ' token' +
-      (c.cap ? '\n用满 ≈ ' + fmtUsd(c.cap) + ' · ' + fmtTok(c.capTok) + ' token' + (c.rough ? '（才用 ' + pctTx(used) + '，很粗）' : '') : '') : '');
+      (c.cap ? '\n用满 ≈ ' + fmtUsd(c.cap) + ' · ' + fmtTok(c.capTok) + ' token' + (c.rough ? '（才用 ' + pctTx(used) + '，很粗）' : '') : '') +
+      (c.exact === false ? '\n还在统计：刚启动，或 agy CLI 的数据还没到齐，数字还会变' : '') : '');
     for (const [grp, label] of GROUPS) {
       // 5h 额度一行（v2.0.18，用户要的“5h 的预估额度”）：用过才写；预估按这 5h 的平均速度（est5h），限额 = 这 5h 的花费 ÷ 已用（cap5）
       const hb = h5Bucket(grp);
@@ -2646,7 +2670,8 @@ function agyStatusBar(CFG) {
       if (started) {
         parts.push(usedPct(wb.used) + (est ? zs(' → est ', ' → 预计 ') + projTx(est) + (est.rough ? zs(' (rough)', '（很粗）') : '') : zs(' used', ' 已用')));
         parts.push(zs('resets ', '重置 ') + fmtWhen(wb.reset));
-        if (cap && cap.cap) parts.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(cap.cap) + (cap.rough ? zs(' (rough)', '（很粗）') : ''));
+        if (cap && cap.cap) parts.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(cap.cap) + (cap.rough ? zs(' (rough)', '（很粗）') : '') +
+          (cap.exact === false ? zs(' (counting…)', '（统计中）') : ''));
         if (er) parts[parts.length - 1] += ' ' + RESET_MARK;
         tip += '\n已用 ' + pctTx(wb.used) + ' · ' + mdhm(wb.reset) + ' 重置 · 还有 ' + leftTx(wb.reset - Date.now());
         if (est) tip += '\n' + (est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') +
@@ -2670,7 +2695,7 @@ function agyStatusBar(CFG) {
           const c = cycleCost(grp, e.start, e.end);
           const capOk = e.used >= 0.01 && c.usd > 0;
           return [md(e.start) + ' → ' + md(e.end), pctTx(e.used), fmtUsd(c.usd), fmtTok(c.tok), capOk ? fmtUsd(c.usd / e.used) : '—',
-            (e.early ? ' ' + RESET_MARK : '') + (capOk && e.used < 0.05 ? ' 很粗' : '')];
+            (e.early ? ' ' + RESET_MARK : '') + (capOk && e.used < 0.05 ? ' 很粗' : '') + (c.exact ? '' : ' 统计中')];
         });
         const w = [0, 1, 2, 3, 4].map((i) => Math.max(...rows.map((r) => r[i].length)));
         tip += '\n\n以前的周期（用了 · 花了 · token · cap）：' +
@@ -2924,7 +2949,8 @@ function agyStatusBar(CFG) {
   S.cliCalls = S.cliCalls || {};
   S.setCliCalls = (o) => {
     if (!o || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.day)) || !Array.isArray(o.rows)) return;
-    S.cliCalls[o.day] = { rows: o.rows, convs: o.convs && typeof o.convs === 'object' ? o.convs : {}, at: Date.now() }; // at：后台算速度时认这次要的交回来了没有（askCli）
+    S.cliCalls[o.day] = { rows: o.rows, convs: o.convs && typeof o.convs === 'object' ? o.convs : {}, at: Date.now(), // at：后台算速度时认这次要的交回来了没有（askCli）
+      ready: o.ready !== false }; // ready = false：注入程序还没扫完 CLI 的库，rows 可能不全（见 cliPending）
     if (S.cliRedraw) S.cliRedraw(o.day);
     if (S.panelView === 'usage' && document.querySelector(P)) refreshPanel(); // 每日用量页的 cap 也用到 CLI 的明细
   };
@@ -4668,7 +4694,8 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
           const e = weekEst(b.bucketId);
           if (e) est = { proj: e.proj, fullAt: e.fullAt, rough: !!e.rough, basis: e.basis };
           const c = weekCap(fam, { used, reset });
-          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough };
+          // pending（2026-12-07）：数字还会变（刚启动、agy CLI 的数据还没到齐，见 cycleCost 的 exact），插件面板上标“统计中”
+          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false };
         } else {
           est = est5h(used, reset, span);
           const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）

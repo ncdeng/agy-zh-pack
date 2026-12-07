@@ -255,8 +255,9 @@ test('调用明细 loadConv0：取步骤失败时抛错，不记成“取完了�
 // 周期开始那天按调用时间算花费（statusbar.js 的 callsPart）：刚启动时对话列表还没到，一个对话都找不到
 test('callsPart：一个对话都没找到、那天桌面版却有花费时当成没取到，15 秒后再试；对话列表到了以后照常算；那天桌面版没花钱时 $0 照常记', async () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
+  // CLI 的明细已经交来（扫完以后的，那天 CLI 没有在这个时间段里的调用）：这个测试只看桌面版那部分
   const mk = (rec, load) => {
-    const S = { lsHeaders: {}, cliAsk() {}, loadCalls: async () => load() };
+    const S = { lsHeaders: {}, cliAsk() {}, loadCalls: async () => load(), cliCalls: { '2026-11-26': { rows: [], ready: true } } };
     const fn = new Function('S', 'dayName', 'dayRecord', 'callCost', 'callNames', 'modelGroup', 'cliRows', 'P', 'refreshPanel', 'document',
       cut('statusbar.js', '  S.capPart = S.capPart || {};', '  // 一段时间（start～end') + '\nreturn callsPart;')(
       S, () => '2026-11-27', () => rec, (u) => ({ usd: u.usd, pr: { name: 'Gemini 4 Hydrogen' }, inp: u.tok, cr: 0, cw: 0, out: 0 }),
@@ -278,11 +279,69 @@ test('callsPart：一个对话都没找到、那天桌面版却有花费时当�
   rows = { rows: [{ at: from + H, usage: { usd: 30, tok: 1e6 } }, { at: from - H, usage: { usd: 9, tok: 1 } }], convs: 3, failed: 0 };
   a.callsPart('gemini', '2026-11-26', from, Infinity);
   await flush();
-  assert.deepEqual(a.callsPart('gemini', '2026-11-26', from, Infinity), { usd: 30, tok: 1e6, failed: 0 }); // 15:03 以前的那次不算
+  assert.deepEqual(a.callsPart('gemini', '2026-11-26', from, Infinity), { usd: 30, tok: 1e6, failed: 0, wait: false }); // 15:03 以前的那次不算
   assert.ok(Date.now() - a.S.capPart[k].at < 1000);
   // 那天桌面版没花钱（只用了 CLI）：找不到对话是正常的，$0 照常记
   const b = mk({ usd: 5, deskUsd: 0, cli: { usd: 5 } }, () => ({ rows: [], convs: 0, failed: 0 }));
   b.callsPart('gemini', '2026-11-26', from, Infinity);
   await flush();
-  assert.deepEqual(b.callsPart('gemini', '2026-11-26', from, Infinity), { usd: 0, tok: 0, failed: 0 });
+  assert.deepEqual(b.callsPart('gemini', '2026-11-26', from, Infinity), { usd: 0, tok: 0, failed: 0, wait: false });
+});
+
+// 刚启动时 agy CLI 的明细还没到齐（2026-12-07）：注入程序没扫完 CLI 的库时交回的明细是空的，原来当成那天没有 CLI 调用，周期开始那天少算
+test('callsPart：CLI 的明细没到齐时只算已到的部分并标 wait、10 秒内再要一次；扫完以后交来的明细照常算', async () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const day = '2026-12-06', from = T('2026-12-06T05:55:00');
+  const asks = [];
+  const S = { lsHeaders: {}, cliAsk() {}, loadCalls: async () => ({ rows: [{ at: from + H, usage: { usd: 50, tok: 9e7 } }], convs: 2, failed: 0 }),
+    cliCalls: {}, history: { cliReady: false } };
+  let rec = { usd: 50 }; // 旧历史里那天还没有 CLI 的汇总
+  const win = { __agyZhAsk: (s) => asks.push(JSON.parse(s)) };
+  // cliRows 的替身：S.cliCalls 里那天的行
+  const rowsOf = (nm) => ((S.cliCalls[nm] || {}).rows || []).map((x) => ({ at: x.at, usage: x.usage, resp: 'gemini-4-neon' }));
+  const callsPart = new Function('S', 'dayName', 'dayRecord', 'callCost', 'callNames', 'modelGroup', 'cliRows', 'P', 'refreshPanel', 'document', 'window',
+    cut('statusbar.js', '  S.capPart = S.capPart || {};', '  // 一段时间（start～end') + '\nreturn callsPart;')(
+    S, () => '2026-12-07', () => rec, (u) => ({ usd: u.usd, pr: { name: 'Gemini 4 Neon' }, inp: u.tok, cr: 0, cw: 0, out: 0 }),
+    () => '', () => 'gemini', rowsOf, '.p', () => {}, { querySelector: () => null }, win);
+  assert.equal(callsPart('gemini', day, from, Infinity), null); // 桌面版那部分还在取
+  await flush();
+  // 注入程序还没扫完（cliReady = false）：那天有没有 CLI 调用还不知道，先只算桌面版，标 wait，并向注入程序要那天的明细
+  assert.deepEqual(callsPart('gemini', day, from, Infinity), { usd: 50, tok: 9e7, failed: 0, wait: true });
+  assert.deepEqual(asks, [{ t: 'cli-calls', day }]);
+  callsPart('gemini', day, from, Infinity);
+  assert.equal(asks.length, 1, '同一天 10 秒内不再要');
+  // 交来的是没扫完时的（ready = false）：仍然 wait
+  S.cliCalls[day] = { rows: [], ready: false };
+  assert.equal(callsPart('gemini', day, from, Infinity).wait, true);
+  // 扫完了、新历史里那天有 CLI 调用，但明细还是旧的：仍然 wait；过了 10 秒再要一次
+  S.history = { cliReady: true };
+  rec = { usd: 113, deskUsd: 50, cli: { usd: 63, calls: 794 } };
+  assert.equal(callsPart('gemini', day, from, Infinity).wait, true);
+  S.cliAskAt[day] -= 10000;
+  callsPart('gemini', day, from, Infinity);
+  assert.equal(asks.length, 2);
+  // 扫完以后交来的明细到了：05:55 以后的 CLI 调用算进去，05:55 以前的不算，不再 wait
+  S.cliCalls[day] = { ready: true, rows: [{ at: from + 2 * H, usage: { usd: 34, tok: 1e8 } }, { at: from - H, usage: { usd: 29, tok: 1e8 } }] };
+  assert.deepEqual(callsPart('gemini', day, from, Infinity), { usd: 84, tok: 1.9e8, failed: 0, wait: false });
+  // 那天没有 CLI 调用、注入程序也扫完了：不用等明细
+  S.cliCalls = {};
+  rec = { usd: 50 };
+  assert.equal(callsPart('gemini', day, from, Infinity).wait, false);
+  assert.equal(asks.length, 2);
+});
+
+test('cycleCost：注入程序还没扫完 CLI 的库、或者周期开始那天的 CLI 明细没到齐时 exact = false（标“还在统计”）', () => {
+  const run = (history, part) => {
+    const S = { history };
+    const rec = { models: { Neon: [20, 1, 1, 0, 0, 0] } };
+    return new Function('S', 'dayName', 'pad', 'dayRecord', 'modelGroup', 'callsPart',
+      cut('statusbar.js', '  const cycleCost = ', '  // 以前的周期（注入程序记的 cycles') + '\nreturn cycleCost;')(
+      S, () => '2026-12-07', (n) => String(n).padStart(2, '0'), () => rec, () => 'gemini', () => part)('gemini', T('2026-12-06T05:55:00'), Infinity);
+  };
+  const ok = { usd: 84, tok: 1, failed: 0, wait: false };
+  assert.deepEqual(run({ cliReady: true }, ok), { usd: 104, tok: 2, exact: true, failed: 0 }); // 12-06 按调用时间 + 12-07 整天（token 不算调用数那一格）
+  assert.equal(run(undefined, ok).exact, true); // 没有历史（测试、旧页面）：照原来
+  assert.equal(run({ cliReady: false }, ok).exact, false);
+  assert.equal(run({ cliReady: true }, { ...ok, wait: true }).exact, false);
+  assert.equal(run({ cliReady: true }, null).exact, false); // 桌面版那部分还没取到：照原来按整天算、exact = false
 });

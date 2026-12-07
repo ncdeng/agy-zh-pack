@@ -20,6 +20,14 @@ test('页面加载完（Page.domContentEventFired）重新挂 __agyZhAsk；别�
   assert.equal(rebindOnLoad({ method: 'Page.domContentEventFired' }, () => Promise.reject(new Error('closed'))), true);
 });
 
+test('页面加载完以后下一次轮询就推历史（2026-12-07：刷新后的页面只有登记脚本时带的旧历史，原来最多等 30 秒）', () => {
+  const x = new Function('let costSyncAt = 12345;\n' + code + '\nreturn { rebindOnLoad, at: () => costSyncAt };')();
+  x.rebindOnLoad({ method: 'Page.loadEventFired' }, () => Promise.resolve({}));
+  assert.equal(x.at(), 12345); // 别的消息不动
+  x.rebindOnLoad({ method: 'Page.domContentEventFired' }, () => Promise.resolve({}));
+  assert.equal(x.at(), 0);
+});
+
 test('主窗口和插件框架的连接都在收到消息时先看要不要重新挂', () => {
   const src = read('inject.mjs').replace(/\r\n/g, '\n');
   const hits = src.match(/if \(rebindOnLoad\(m, send\)\) return;/g) || [];
