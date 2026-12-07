@@ -142,6 +142,23 @@ test('Antigravity 2.37.0 的新文字：升级提示、额度弹窗、项目菜�
   ]);
 });
 
+test('Antigravity 2.38.0 的新文字：储备重置、API 密钥（被链接拆开的三段）、网站访问、节日装饰；次数和到期日按规则翻', () => {
+  const { out } = run([
+    'Banked Resets', 'Use 1 banked reset?', 'Gemini quota restored to 100%!', 'Hide snow', 'Seasonal touches',
+    'Add ', 'your Google AI Studio key', ' to use Gemini models at API pricing for chats on this computer.',
+    'Network secrets', '+ Add secret', 'Site Access', 'Ask', 'Always', 'Context Window', '% used', 'Submit (↵)',
+    '1 banked reset', '3 banked resets', 'Expires Dec 20 (13d left)', '2 left', 'Using browser · Thinking (12s)…',
+    'Expires soon', 'many left',
+  ]);
+  assert.deepEqual(out, [
+    '储备重置', '要使用 1 次储备重置吗？', 'Gemini 额度已恢复到 100%！', '隐藏雪花', '节日装饰',
+    '添加 ', '你的 Google AI Studio 密钥', ' 后，此电脑上的对话即可按 API 价格使用 Gemini 模型。',
+    '网络密钥', '+ 添加密钥', '网站访问', '询问', '始终', '上下文窗口', '% 已用', '提交（↵）',
+    '1 次储备重置', '3 次储备重置', 'Dec 20 到期（还剩 13 天）', '剩 2', '正在使用浏览器 · 思考中（12 秒）…',
+    null, null, // 规则只认数字，别的写法不翻（也不乱翻）
+  ]);
+});
+
 test('按句翻译：每句都翻得出来才用，有一句翻不出来整段保持英文', () => {
   const { out } = run([
     'Use Hydrogen for better quality with lower quota usage. Leaving on Dec 15.',
