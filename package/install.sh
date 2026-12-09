@@ -6,7 +6,7 @@
 # 它再下载最新版的插件文件和安装程序 setup.mjs，结果和安装包里的“一键安装.command”一样。
 # 整个脚本包在 main 函数里，最后一行才调用：经管道运行时 bash 边读边执行，这样读完整个脚本才开始做事。
 # 安装程序要问问题，而标准输入是管道（就是这个脚本），所以回答从 /dev/tty 读；没有终端时按默认回答。
-# 测试用环境变量：AGY_ZH_REF（用这个提交或分支代替 main）、AGY_ZH_APP（Antigravity.app 的位置）。
+# 环境变量：AGY_ZH_REF（用这个提交或分支，不问 GitHub；测试用）、AGY_ZH_APP（Antigravity.app 的位置）。
 
 main() {
   local action="${1:-install}"
@@ -26,13 +26,22 @@ main() {
     return 1
   fi
 
-  local ref="${AGY_ZH_REF:-main}" tmp host url got=""
+  # 先问 GitHub main 最新的提交，按提交下载：jsDelivr 按分支（@main）缓存，节点可能好几个小时都给旧文件（见 lib/remote-source.mjs）。
+  # 问不到就按分支下载，web-install.mjs 再自己找最新版本
+  local ref="${AGY_ZH_REF:-}" sha tmp host url got=""
+  if [ -z "$ref" ]; then
+    sha="$(curl -fsS --connect-timeout 8 --max-time 10 -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/ncdeng/agy-zh-pack/commits/main 2>/dev/null)"
+    case "$sha" in
+      *[!0-9a-f]*|'') ;;
+      *) [ "${#sha}" -eq 40 ] && ref="$sha" ;;
+    esac
+  fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/agy-zh-web.XXXXXX")" || return 1
   for host in cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net raw.githubusercontent.com; do
     if [ "$host" = raw.githubusercontent.com ]; then
-      url="https://raw.githubusercontent.com/ncdeng/agy-zh-pack/$ref/package/web-install.mjs"
+      url="https://raw.githubusercontent.com/ncdeng/agy-zh-pack/${ref:-main}/package/web-install.mjs"
     else
-      url="https://$host/gh/ncdeng/agy-zh-pack@$ref/package/web-install.mjs"
+      url="https://$host/gh/ncdeng/agy-zh-pack@${ref:-main}/package/web-install.mjs"
     fi
     if curl -fsSL --connect-timeout 10 --max-time 60 "$url" -o "$tmp/web-install.mjs" 2>/dev/null && [ -s "$tmp/web-install.mjs" ]; then
       got="$host"
@@ -45,11 +54,12 @@ main() {
     return 1
   fi
 
+  # 问到了提交就交给 web-install.mjs（AGY_ZH_REF），它用同一个提交取版本号和安装程序
   local code=0
   if (exec </dev/tty) 2>/dev/null; then
-    AGY_ZH_MIRROR="$got" NODE_USE_ENV_PROXY=1 ELECTRON_RUN_AS_NODE=1 "$node" "$tmp/web-install.mjs" "$action" </dev/tty || code=$?
+    AGY_ZH_REF="$ref" AGY_ZH_MIRROR="$got" NODE_USE_ENV_PROXY=1 ELECTRON_RUN_AS_NODE=1 "$node" "$tmp/web-install.mjs" "$action" </dev/tty || code=$?
   else
-    AGY_ZH_MIRROR="$got" NODE_USE_ENV_PROXY=1 ELECTRON_RUN_AS_NODE=1 "$node" "$tmp/web-install.mjs" "$action" </dev/null || code=$?
+    AGY_ZH_REF="$ref" AGY_ZH_MIRROR="$got" NODE_USE_ENV_PROXY=1 ELECTRON_RUN_AS_NODE=1 "$node" "$tmp/web-install.mjs" "$action" </dev/null || code=$?
   fi
   rm -rf "$tmp"
   return "$code"

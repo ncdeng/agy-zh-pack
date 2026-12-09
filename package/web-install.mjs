@@ -8,7 +8,8 @@
 //      （和 zip 里的 app/ 一样）。哪个镜像给的文件不对，就换下一个镜像。
 //   3. 运行临时目录里的 setup.mjs（它会再核对作者签名和每个文件），等它结束，删掉临时目录。
 // setup.mjs 用的是 main 上的（插件文件用的是最新的版本标签）：改 setup.mjs 时，要保证它还能装最新已发布的版本。
-// 环境变量：AGY_ZH_MIRROR 入口脚本下载本文件时用的镜像（排最前）；AGY_ZH_REF 测试用，用这个提交或分支代替 main，不问 GitHub。
+// 环境变量（入口脚本传进来）：AGY_ZH_MIRROR 下载本文件时用的镜像（排最前）；AGY_ZH_REF 入口脚本问到的 main 最新提交
+// （这时不再问 GitHub，和本文件用同一个提交；测试时也可以填分支）。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

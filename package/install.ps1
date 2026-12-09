@@ -10,7 +10,7 @@
 # - No "exit": under "iex" it would close the user's PowerShell window. Everything runs in one script block and uses "return".
 # - Start-Process -NoNewWindow -Wait: Antigravity.exe is a GUI program, so PowerShell would not wait for it with "&".
 #   With -NoNewWindow it shares this console, so the questions of the installer show here and read the answers here.
-# Test-only environment variables: AGY_ZH_REF (a commit or branch in place of main), AGY_ZH_APP (path of Antigravity.exe).
+# Environment variables: AGY_ZH_REF (use this commit or branch and do not ask GitHub; for tests), AGY_ZH_APP (path of Antigravity.exe).
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -33,8 +33,18 @@
   }
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
-  $ref = if ($env:AGY_ZH_REF) { $env:AGY_ZH_REF } else { 'main' }
-  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('agy-zh-web-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+  # Ask GitHub for the latest commit of main and download by commit: jsDelivr caches by branch (@main), and a node can serve
+  # old files for hours (see lib/remote-source.mjs). If GitHub cannot be reached, download by branch; web-install.mjs then
+  # finds the newest version by itself.
+  $sha = $env:AGY_ZH_REF
+  if (-not $sha) {
+    try {
+      $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/ncdeng/agy-zh-pack/git/ref/heads/main' -TimeoutSec 10 -UseBasicParsing
+      if ($r.object.sha -match '^[0-9a-f]{40}$') { $sha = $r.object.sha }
+    } catch {}
+  }
+  $ref = if ($sha) { $sha } else { 'main' }
+  $tmp =Join-Path ([IO.Path]::GetTempPath()) ('agy-zh-web-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory -Path $tmp | Out-Null
   $js = Join-Path $tmp 'web-install.mjs'
   $got = $null
@@ -53,10 +63,12 @@
   }
 
   $saved = @{}
-  foreach ($k in 'ELECTRON_RUN_AS_NODE', 'AGY_ZH_MIRROR', 'NODE_USE_ENV_PROXY') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
+  foreach ($k in 'ELECTRON_RUN_AS_NODE', 'AGY_ZH_MIRROR', 'NODE_USE_ENV_PROXY', 'AGY_ZH_REF') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
   try {
     [Environment]::SetEnvironmentVariable('ELECTRON_RUN_AS_NODE', '1', 'Process')
     [Environment]::SetEnvironmentVariable('AGY_ZH_MIRROR', $got, 'Process')
+    # the commit found above goes to web-install.mjs, so it uses the same commit for the version number and setup.mjs
+    if ($sha) { [Environment]::SetEnvironmentVariable('AGY_ZH_REF', $sha, 'Process') }
     [Environment]::SetEnvironmentVariable('NODE_USE_ENV_PROXY', '1', 'Process')
     Start-Process -FilePath $agy -ArgumentList @(('"' + $js + '"'), $action) -NoNewWindow -Wait | Out-Null
   } catch {
