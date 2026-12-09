@@ -10,7 +10,7 @@
 //      把账本、用量历史、外观、额度读数、配色原值、style.css 搬到新的数据目录，删掉旧的安装目录（Windows）。
 //   4. 把插件文件复制到 ~/.gemini/config/plugins/agy-zh-pack/。Antigravity 几秒内会自动发现并启动它（不用重启）。
 //   5. Windows：给 Antigravity 的快捷方式加上 --remote-debugging-port=0（debug-port.ps1）。
-//      macOS：问要不要在 Antigravity 没带参数启动时自动重开（从程序坞打开时总是不带）。
+//      macOS：可选在 ~/Applications 生成带参数的轻量启动器（Antigravity (agy-zh).app），并问没带参数启动时要不要自动重开。
 //   v2.0.16 以前还有第 6 步“问要不要用作者的配色”和单独的“配色开关”脚本，v2.0.17 按用户要求去掉了。
 // 数据目录：~/.gemini/antigravity/plugin_data/agy-zh-pack（插件更新时插件目录会被换掉，数据放在外面）。
 // 卸载：删插件目录（Antigravity 一秒内停掉插件）、去掉快捷方式参数、问要不要删数据目录。
@@ -28,9 +28,16 @@ import net from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+function isDirectRun() {
+  if (!process.argv[1]) return false;
+  try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)); }
+}
 // 本程序靠 ELECTRON_RUN_AS_NODE=1 以 Node 模式运行；这个变量会被子进程继承，带着它打开的 Antigravity.exe 也会变成 Node、不出窗口。
 // 启动后马上去掉（连同 NODE_OPTIONS 等），后面开的 PowerShell、Antigravity 都用干净的环境。
-for (const k of Object.keys(process.env)) if (/^(ELECTRON_RUN_AS_NODE|ELECTRON_NO_ATTACH_CONSOLE|NODE_OPTIONS|NODE_PATH)$/i.test(k)) delete process.env[k];
+if (isDirectRun()) {
+  for (const k of Object.keys(process.env)) if (/^(ELECTRON_RUN_AS_NODE|ELECTRON_NO_ATTACH_CONSOLE|NODE_OPTIONS|NODE_PATH)$/i.test(k)) delete process.env[k];
+}
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -48,6 +55,9 @@ const LOCAL = process.env.LOCALAPPDATA || '';
 const ROAMING = process.env.APPDATA || '';
 const AGY_EXE = IS_WIN ? path.join(LOCAL, 'Programs', 'antigravity', 'Antigravity.exe') : '';
 const AGY_APP = IS_MAC ? ['/Applications/Antigravity.app', path.join(HOME, 'Applications', 'Antigravity.app')].find((p) => fs.existsSync(p)) || '/Applications/Antigravity.app' : '';
+export const MAC_LAUNCHER_NAME = 'Antigravity (agy-zh).app';
+const MAC_LAUNCHER_APP = path.join(HOME, 'Applications', MAC_LAUNCHER_NAME);
+const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const PORT_FILE = IS_WIN ? path.join(ROAMING, 'Antigravity', 'DevToolsActivePort') : path.join(HOME, 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort');
 const APP_STORAGE = path.join(ROAMING, 'Antigravity', 'app_storage.json'); // 只有 Windows 上装过 v1.0.0 才用到
 // v1.x 的位置
@@ -197,7 +207,7 @@ function migrateData(from) {
   return moved;
 }
 
-// ---------- 快捷方式参数（Windows） ----------
+// ---------- 快捷方式参数（Windows） / 启动器 App（macOS） ----------
 const shortcuts = (mode, dir = PLUGIN_DIR) => {
   if (!IS_WIN) return null;
   const script = path.join(dir, 'debug-port.ps1');
@@ -208,6 +218,75 @@ const shortcuts = (mode, dir = PLUGIN_DIR) => {
     return m ? { found: +m[1], changed: +m[2] } : null;
   } catch { return null; }
 };
+
+// macOS 轻量启动器：纯 shell 脚本 .app 包，不改原版 Antigravity.app（不破签名、不影响自动更新），
+// 套用原版图标，LSUIElement=true 不占菜单栏，点它第一次就能带 --remote-debugging-port=0 直接启动。
+export function createMacLauncher({ appPath = AGY_APP, launcherPath = MAC_LAUNCHER_APP, register = !TEST } = {}) {
+  const contents = path.join(launcherPath, 'Contents');
+  const macosDir = path.join(contents, 'MacOS');
+  const resDir = path.join(contents, 'Resources');
+  fs.mkdirSync(macosDir, { recursive: true });
+  fs.mkdirSync(resDir, { recursive: true });
+
+  const iconSrc = appPath ? path.join(appPath, 'Contents', 'Resources', 'icon.icns') : '';
+  const hasIcon = !!(iconSrc && fs.existsSync(iconSrc));
+  if (hasIcon) fs.copyFileSync(iconSrc, path.join(resDir, 'icon.icns'));
+  else fs.rmSync(path.join(resDir, 'icon.icns'), { force: true });
+
+  const plist = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    '  <key>CFBundleExecutable</key>',
+    '  <string>agy-zh-launcher</string>',
+    '  <key>CFBundleIdentifier</key>',
+    '  <string>com.ncdeng.agy-zh-pack.launcher</string>',
+    '  <key>CFBundleName</key>',
+    '  <string>Antigravity (agy-zh)</string>',
+    '  <key>CFBundleDisplayName</key>',
+    '  <string>Antigravity (agy-zh)</string>',
+    ...(hasIcon ? ['  <key>CFBundleIconFile</key>', '  <string>icon</string>'] : []),
+    '  <key>CFBundlePackageType</key>',
+    '  <string>APPL</string>',
+    '  <key>CFBundleShortVersionString</key>',
+    '  <string>1.0</string>',
+    '  <key>CFBundleVersion</key>',
+    '  <string>1</string>',
+    '  <key>LSMinimumSystemVersion</key>',
+    '  <string>13.0</string>',
+    '  <key>LSUIElement</key>',
+    '  <true/>',
+    '  <key>NSHighResolutionCapable</key>',
+    '  <true/>',
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(contents, 'Info.plist'), plist, 'utf8');
+
+  const script = [
+    '#!/bin/sh',
+    'unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE NODE_OPTIONS NODE_PATH',
+    'APP="/Applications/Antigravity.app"',
+    '[ -d "$APP" ] || APP="$HOME/Applications/Antigravity.app"',
+    '[ -d "$APP" ] || APP="Antigravity"',
+    `exec /usr/bin/open -a "$APP" --args ${DEBUG_ARG}`,
+    '',
+  ].join('\n');
+  const binPath = path.join(macosDir, 'agy-zh-launcher');
+  fs.writeFileSync(binPath, script, { encoding: 'utf8', mode: 0o755 });
+  try { fs.chmodSync(binPath, 0o755); } catch {}
+  try { const t = new Date(); fs.utimesSync(launcherPath, t, t); } catch {}
+  if (register && IS_MAC && fs.existsSync(LSREGISTER)) run(LSREGISTER, ['-f', launcherPath]);
+  return { launcherPath, binPath, hasIcon };
+}
+
+export function removeMacLauncher(launcherPath = MAC_LAUNCHER_APP) {
+  if (!fs.existsSync(launcherPath)) return false;
+  fs.rmSync(launcherPath, { recursive: true, force: true });
+  return true;
+}
 
 // ---------- Antigravity 的设置文件、记下的外观原值 ----------
 // v2.0.17 起不再提供“作者的配色”（用户要求去掉）。以前选过的人，原来的颜色还记在 originals.json 里，卸载时可以恢复（见 uninstall）
@@ -285,8 +364,18 @@ async function install() {
     else ok(`已给 ${sc.changed} 个 Antigravity 快捷方式加上启动参数 ${DEBUG_ARG}` + (sc.changed < sc.found ? `（另外 ${sc.found - sc.changed} 个原来就有）` : ''));
   } else if (IS_MAC) {
     say('');
-    say('  macOS 从程序坞或启动台打开 Antigravity 时不带调试端口参数，界面会是英文。插件发现后可以帮你关掉再带参数重开。');
-    const a = await ask('  直接回车=以后自动重开（推荐），输入 n=每次先问我：');
+    say('  macOS 从程序坞或启动台直接打开 Antigravity 时不带调试端口参数，界面会是英文。');
+    const makeLauncher = await ask(`  直接回车=在 ~/Applications 创建启动器“${MAC_LAUNCHER_NAME}”（推荐，拖到程序坞即可首次直接带参数打开），输入 n=跳过：`);
+    if (!/^n/i.test(makeLauncher)) {
+      try {
+        createMacLauncher();
+        ok(`已创建启动器：${MAC_LAUNCHER_APP}（把它拖到程序坞代替原图标，之后打开直接生效）`);
+      } catch (e) {
+        warn(`没能创建启动器（${e.message}），仍可依赖下面的自动重开。`);
+      }
+    }
+    say('  如果从原版图标、外部链接或自动更新后重启打开，插件发现后还可以帮你关掉再带参数重开。');
+    const a = await ask('  直接回车=没带参数时自动重开（推荐），输入 n=每次先问我：');
     const file = path.join(DATA, 'settings.json');
     const s = fs.existsSync(file) ? readJson(file) : {};
     s.relaunch = /^n/i.test(a) ? 'ask' : 'auto';
@@ -320,6 +409,7 @@ async function uninstall() {
   // 快捷方式参数要在删插件目录之前去掉（脚本在里面；装包里也有一份）
   const sc = shortcuts('remove', fs.existsSync(path.join(PLUGIN_DIR, 'debug-port.ps1')) ? PLUGIN_DIR : PKG);
   if (sc && sc.changed) ok(`已去掉 ${sc.changed} 个快捷方式上的启动参数 ${DEBUG_ARG}`);
+  if (IS_MAC && removeMacLauncher()) ok('已删除启动器：' + MAC_LAUNCHER_APP);
   if (fs.existsSync(PLUGIN_DIR)) {
     for (let i = 0; fs.existsSync(PLUGIN_DIR); i++) {
       try { fs.rmSync(PLUGIN_DIR, { recursive: true, force: true }); } catch { if (i >= 10) { warn('插件目录没删干净（有程序还占着它）：' + PLUGIN_DIR); warn('插件已经停用。请关掉 Antigravity 后手动删掉这个文件夹。'); break; } await sleep(500); }
@@ -376,8 +466,10 @@ async function uninstall() {
   say('');
 }
 
-const cmd = process.argv[2];
-const actions = { install, uninstall };
-(actions[cmd] ? actions[cmd]() : Promise.reject(new Error('用法：setup.mjs install|uninstall')))
-  .catch((e) => { say(''); warn('出错了：' + (e && e.message)); say('  请截图保存这个窗口，反馈问题时附上。'); process.exitCode = 1; })
-  .finally(closeInput);
+if (isDirectRun()) {
+  const cmd = process.argv[2];
+  const actions = { install, uninstall };
+  (actions[cmd] ? actions[cmd]() : Promise.reject(new Error('用法：setup.mjs install|uninstall')))
+    .catch((e) => { say(''); warn('出错了：' + (e && e.message)); say('  请截图保存这个窗口，反馈问题时附上。'); process.exitCode = 1; })
+    .finally(closeInput);
+}

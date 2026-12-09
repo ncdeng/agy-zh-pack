@@ -45,7 +45,7 @@ Antigravity can stay open during the install. If it was started without that fla
 
 1. Install Antigravity and sign in once.
 2. Extract the download. Open Terminal, type `bash` and a space, drag `一键安装.command` into the window, and press Enter.
-3. The installer asks whether to reopen Antigravity automatically when it starts without the debugging port. Press Enter for yes.
+3. The installer asks whether to create a launcher `Antigravity (agy-zh).app` in `~/Applications` (press Enter to create it, then drag it to the Dock to launch with the debugging port on the first try) and whether to reopen Antigravity automatically when started without the flag from other entry points (press Enter for yes).
 
 After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity. To get a new version later, click "更新" (Update) in this panel. Keep the extracted folder: you need it to uninstall.
 
@@ -227,9 +227,9 @@ The signing key exists only on the author's computer. The public key fingerprint
 The plugin changes the UI through the Chromium remote debugging port of Antigravity. From Antigravity 2.33.0, this port exists only when Antigravity starts with `--remote-debugging-port`.
 
 - **Windows**: the installer adds `--remote-debugging-port=0` (random port) to shortcuts whose target is `%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe`. When an Antigravity update rewrites the shortcuts, the plugin adds the flag back.
-- **macOS**: Antigravity opened from the Dock or Launchpad never has the flag.
+- **macOS**: Antigravity opened directly from the original Dock icon or Launchpad does not have the flag. The installer can optionally create a lightweight launcher `Antigravity (agy-zh).app` in `~/Applications` (drag it to the Dock instead of the original icon; `Antigravity.app` itself is not modified).
 
-When Antigravity started without the flag, the plugin acts after about 20 seconds, as set in the panel:
+When Antigravity started without the flag, the plugin confirms the missing flag after about 3–5 seconds and acts as set in the panel (if the flag is present and the port is merely slow, it keeps a 20-second buffer and never relaunches):
 
 | Setting | What it does |
 |---|---|
