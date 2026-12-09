@@ -84,11 +84,13 @@ node tools/publish.mjs <版本> --title "<Release 标题>" --notes <发布说明
 | `tools/publish.mjs` | 一条命令发版：测试、改版本号、签名、打包、提交打标签、推送、建 Release、改 `data/meta.json` |
 | `tools/update-prices.mjs` | 按官方价格页更新 `data/prices.json` |
 | `.github/workflows/update-prices.yml` | 每天跑一次上面的脚本：价格变了就提交，出了问题就开 issue |
-| `.github/workflows/purge-cdn.yml` | 推送了词典或 `data/` 以后，清掉 jsDelivr 上的缓存 |
+| `.github/workflows/purge-cdn.yml` | 推送了词典、`data/` 或一行命令安装用的脚本以后，清掉 jsDelivr 上的缓存 |
 | `.github/workflows/test.yml` | 每次推送都跑一遍 `tests/` 里的测试 |
 | `tests/` | 测试：额度算法、读写数据文件、读 CLI 库、翻译器、状态栏语言、数据文件、语法和版本号 |
 | `package/app/setup.mjs` | 一键安装、卸载 |
 | `package/build.mjs` | 生成安装包 |
+| `package/install.sh`、`package/install.ps1` | 一行命令安装、卸载的入口（macOS 的 `curl … \| bash`、Windows 的 `irm … \| iex`）：找到 Antigravity 自带的 Node，下载并运行 `web-install.mjs`。`install.ps1` 只能用 ASCII 字符、不能用 `exit`（原因写在文件头） |
+| `package/web-install.mjs` | 一行命令安装的下载程序：按 main 最新的提交取最新版本号和 `setup.mjs`，按版本标签取签名清单和插件文件、逐个核对，放进临时目录后运行 `setup.mjs`，结束后删掉临时目录。`setup.mjs` 用的是 main 上的，改它时要保证还能装最新已发布的版本 |
 | `macos/` | 从源码运行时的 macOS 脚本（v1.x 的方式）；装插件请用安装包 |
 | `docs/images/` | README 里的截图：`palettes.png`（8 套配色）、`skins.png`（3 种外形）、`statusbar.png`、`panel.png`、`usage.png`。配色、外形和状态栏三张用示例数字画的，不含本机对话 |
 | `docs/testing.md`、`docs/development.md` | 测试记录；原理和开发说明（本页）。各有英文版 `*.en.md` |

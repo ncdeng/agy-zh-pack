@@ -1,0 +1,167 @@
+// 一行命令安装：package/install.sh（macOS）和 package/install.ps1（Windows）下载这个文件，用 Antigravity 自带的 Node 运行它。
+// 用法：web-install.mjs install|uninstall（入口脚本传进来）。
+// 做的事（和安装包 zip 里的“一键安装”结果一样，只是不用下载、解压）：
+//   1. 找最新版本：先问 GitHub main 分支最新的提交，按提交取 data/meta.json 和 package/app/setup.mjs。按提交下载的内容不会变，
+//      不会碰到 jsDelivr 某个节点缓存着旧文件的情况（见 lib/remote-source.mjs 开头的说明）。问不到 GitHub 时，
+//      同时向所有镜像取 @main 的 meta.json，用最新的那份，setup.mjs 也从那个镜像取。
+//   2. 按版本标签 @v<版本> 取 plugin-manifest.json 和清单里的插件文件，逐个核对大小和 sha256，放进临时目录的 app/
+//      （和 zip 里的 app/ 一样）。哪个镜像给的文件不对，就换下一个镜像。
+//   3. 运行临时目录里的 setup.mjs（它会再核对作者签名和每个文件），等它结束，删掉临时目录。
+// setup.mjs 用的是 main 上的（插件文件用的是最新的版本标签）：改 setup.mjs 时，要保证它还能装最新已发布的版本。
+// 环境变量：AGY_ZH_MIRROR 入口脚本下载本文件时用的镜像（排最前）；AGY_ZH_REF 测试用，用这个提交或分支代替 main，不问 GitHub。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const REPO = 'ncdeng/agy-zh-pack';
+export const MIRRORS = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'raw.githubusercontent.com'];
+const UA = { 'user-agent': 'agy-zh-web-install' };
+
+export const fileUrl = (host, ref, rel) => (host === 'raw.githubusercontent.com'
+  ? `https://raw.githubusercontent.com/${REPO}/${ref}/${rel}`
+  : `https://${host}/gh/${REPO}@${ref}/${rel}`);
+// 安装、卸载用的那一行命令（README 里写的就是这两行，测试会核对；卸载这行在安装结束时显示给用户）
+export const installCommand = (platform, host = MIRRORS[0]) => (platform === 'win32'
+  ? `irm ${fileUrl(host, 'main', 'package/install.ps1')} | iex`
+  : `curl -fsSL ${fileUrl(host, 'main', 'package/install.sh')} | bash`);
+export const uninstallCommand = (platform, host = MIRRORS[0]) => (platform === 'win32'
+  ? `$env:AGY_ZH_ACTION='uninstall'; irm ${fileUrl(host, 'main', 'package/install.ps1')} | iex`
+  : `curl -fsSL ${fileUrl(host, 'main', 'package/install.sh')} | bash -s uninstall`);
+// 镜像顺序：入口脚本用过的排最前
+export const mirrorOrder = (preferred) => [...MIRRORS].sort((a, b) => (b === preferred) - (a === preferred));
+// 清单里的路径：和 lib/update.mjs 的 SAFE_PATH 相同（没有 ..、不是绝对路径、没有反斜杠）。写文件之前先查
+export const SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
+
+const cmpVer = (a, b) => {
+  const x = String(a).split('.').map(Number);
+  const y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+// meta.json 的内容对不对：要有版本号 latest（1.2.3）
+export const checkMeta = (text) => {
+  const m = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+  if (!m || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(m.latest)) throw Error('meta.json 内容不对');
+  return m;
+};
+// 几份 meta 里最新的一份：发布日期新的；日期一样比版本号（和 lib/remote-source.mjs 的 cmpMeta 一样）
+export const newestMeta = (list) => list.filter(Boolean)
+  .sort((a, b) => String(b.meta.date || '').localeCompare(String(a.meta.date || '')) || cmpVer(b.meta.latest, a.meta.latest))[0] || null;
+// 签名清单：取出版本号和文件列表（签名由 setup.mjs 核对）
+export const readManifest = (text, version) => {
+  const m = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+  const p = m && typeof m.payload === 'string' && typeof m.sig === 'string' ? JSON.parse(m.payload) : null;
+  if (!p || p.version !== version || !Array.isArray(p.files) || !p.files.length) throw Error('签名清单内容不对');
+  for (const f of p.files) {
+    if (!Array.isArray(f) || f.length !== 3 || typeof f[0] !== 'string' || !SAFE_PATH.test(f[0])) throw Error('签名清单里有不允许的路径');
+    if (!/^[0-9a-f]{64}$/.test(f[1]) || !Number.isInteger(f[2]) || f[2] < 0) throw Error('签名清单里的文件信息不对：' + f[0]);
+  }
+  return p.files;
+};
+
+const say = (s) => console.log(s);
+const ok = (s) => say('  [完成] ' + s);
+const warn = (s) => say('  [注意] ' + s);
+
+async function get(url, ms = 30000) {
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms) });
+  if (!res.ok) throw Error(`HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+// 按顺序试镜像，第一个取到、而且 check 不报错的为准。返回 { buf, host }
+async function fromMirrors(order, ref, rel, check = () => {}) {
+  const errs = [];
+  for (const host of order) {
+    try {
+      const buf = await get(fileUrl(host, ref, rel));
+      check(buf);
+      return { buf, host };
+    } catch (e) { errs.push(`${host}: ${e.message}`); }
+  }
+  throw Error(`下载 ${rel} 失败（${errs.join('；')}）`);
+}
+const first = (order, host) => [host, ...order.filter((h) => h !== host)];
+
+export async function main(action) {
+  if (action !== 'install' && action !== 'uninstall') { say('  用法：web-install.mjs install|uninstall'); return 2; }
+  let order = mirrorOrder(process.env.AGY_ZH_MIRROR);
+  say('');
+  say('  正在下载 agy-zh 的' + (action === 'install' ? '安装' : '卸载') + '程序……');
+
+  // 1. 最新版本号和 setup.mjs
+  let ref = process.env.AGY_ZH_REF || '';
+  if (!ref) {
+    try {
+      const j = JSON.parse((await get(`https://api.github.com/repos/${REPO}/git/ref/heads/main`, 8000)).toString('utf8'));
+      if (/^[0-9a-f]{40}$/.test(String(j && j.object && j.object.sha))) ref = j.object.sha;
+    } catch {} // 问不到就按分支
+  }
+  let meta;
+  if (ref) {
+    const r = await fromMirrors(order, ref, 'data/meta.json', (b) => checkMeta(b));
+    meta = checkMeta(r.buf);
+    order = first(order, r.host);
+  } else {
+    ref = 'main';
+    const got = await Promise.all(order.map(async (host) => {
+      try { return { host, meta: checkMeta(await get(fileUrl(host, ref, 'data/meta.json'), 15000)) }; } catch { return null; }
+    }));
+    const best = newestMeta(got);
+    if (!best) throw Error('哪个镜像都取不到最新版本号（data/meta.json）');
+    meta = best.meta;
+    order = first(order, best.host);
+  }
+  const version = meta.latest;
+  const setup = await fromMirrors(order, ref, 'package/app/setup.mjs', (b) => { if (!/install\(\)/.test(b.toString('utf8'))) throw Error('setup.mjs 内容不对'); });
+
+  // 2. 这个版本的签名清单和插件文件
+  const tag = 'v' + version;
+  let files;
+  const man = await fromMirrors(order, tag, 'plugin-manifest.json', (b) => { files = readManifest(b.toString('utf8'), version); });
+  order = first(order, man.host);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-zh-'));
+  try {
+    const app = path.join(tmp, 'app');
+    for (const [rel, hash, size] of files) {
+      const r = await fromMirrors(order, tag, rel, (b) => {
+        if (b.length !== size || crypto.createHash('sha256').update(b).digest('hex') !== hash) throw Error('文件和签名清单对不上');
+      });
+      const dst = path.join(app, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, r.buf);
+    }
+    fs.writeFileSync(path.join(app, 'plugin-manifest.json'), man.buf);
+    fs.writeFileSync(path.join(app, 'setup.mjs'), setup.buf);
+    ok(`已下载 v${version}（${files.length} 个插件文件，来自 ${man.host}）`);
+
+    // 3. 运行安装程序（它会核对作者签名），等它结束
+    const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', AGY_ZH_UNINSTALL_CMD: uninstallCommand(process.platform, order[0]) };
+    return await new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(app, 'setup.mjs'), action], { stdio: 'inherit', env });
+      child.on('error', (e) => { warn('没能运行安装程序：' + e.message); resolve(1); });
+      child.on('exit', (code) => resolve(code == null ? 1 : code));
+    });
+  } finally {
+    for (let i = 0; i < 5; i++) { try { fs.rmSync(tmp, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  }
+}
+
+// 被直接运行时才开始（测试会 import 这个文件，只用上面的函数）。按实际路径比较，和 setup.mjs 的 isDirectRun 一样
+const isDirectRun = () => {
+  if (!process.argv[1]) return false;
+  const me = fileURLToPath(import.meta.url);
+  try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(me); } catch { return path.resolve(process.argv[1]) === path.resolve(me); }
+};
+if (isDirectRun()) {
+  main(process.argv[2] || 'install')
+    .then((code) => { process.exitCode = code; })
+    .catch((e) => {
+      say('');
+      warn('出错了：' + (e && e.message));
+      say('  请检查网络后再试一次；也可以从 https://github.com/' + REPO + '/releases/latest 下载安装包安装。');
+      process.exitCode = 1;
+    });
+}

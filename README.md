@@ -29,27 +29,51 @@ Antigravity 汉化插件：整套界面中文，加一条输入框上方的用�
 
 ## 安装
 
+先安装 Antigravity，登录一次。然后按你的系统复制一行命令运行。
+
 **Windows**
 
-1. 安装 Antigravity，登录一次。
-2. 从 [Releases](https://github.com/ncdeng/agy-zh-pack/releases/latest) 下载 `agy-zh-pack-v<版本>.zip`，解压到任意位置。
-3. 双击 `一键安装.cmd`。出现“Windows 已保护你的电脑”时，点“更多信息”，再点“仍要运行”。
-4. 以后从开始菜单、桌面或任务栏的图标打开 Antigravity。安装程序给这些快捷方式加了 `--remote-debugging-port=0`。
+1. 打开 PowerShell：按 Win 键，输入 `PowerShell`，回车。
+2. 粘贴下面这一行，按回车：
+
+   ```powershell
+   irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+   ```
+
+3. 以后从开始菜单、桌面或任务栏的图标打开 Antigravity。安装程序给这些快捷方式加了 `--remote-debugging-port=0`。
 
 Antigravity 开着也可以装。这次启动没带这个参数时，安装程序会问你，回车后它会重开 Antigravity。
 
 **macOS**
 
-1. 安装 Antigravity，登录一次。
-2. 解压安装包。打开“终端”，输入 `bash` 和一个空格，把 `一键安装.command` 拖进窗口，按回车。
+1. 打开“终端”：按 Command + 空格，输入“终端”，回车。
+2. 粘贴下面这一行，按回车：
+
+   ```bash
+   curl -fsSL https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.sh | bash
+   ```
+
 3. 安装程序会问要不要在 `~/Applications` 创建带参数的启动器 `Antigravity (agy-zh).app`（回车创建，拖到程序坞代替原图标即可首次直接生效），以及从其他入口没带调试端口启动时要不要自动重开（回车选自动重开）。
 
-装好以后，在 Antigravity 右上角的“插件”菜单里打开 **agy-zh**。以后有新版本，在这个面板里点“更新”。请保留解压出来的文件夹，卸载时要用。
+这一行命令下载最新版的插件文件和安装程序，装之前核对作者签名和每个文件。下载失败时，把地址里的 `cdn.jsdelivr.net` 换成 `fastly.jsdelivr.net` 再试。
+
+装好以后，在 Antigravity 右上角的“插件”菜单里打开 **agy-zh**。以后有新版本，在这个面板里点“更新”。
+
+<details>
+<summary>用安装包安装</summary>
+
+1. 从 [Releases](https://github.com/ncdeng/agy-zh-pack/releases/latest) 下载 `agy-zh-pack-v<版本>.zip`，解压到任意位置。
+2. Windows：双击 `一键安装.cmd`。出现“Windows 已保护你的电脑”时，点“更多信息”，再点“仍要运行”。
+3. macOS：打开“终端”，输入 `bash` 和一个空格，把 `一键安装.command` 拖进窗口，按回车。
+
+用安装包装的，请保留解压出来的文件夹，卸载时要用。
+
+</details>
 
 <details>
 <summary>从 v1.x（中文美化包）升级</summary>
 
-下载新的安装包，运行一次 `一键安装`。旧版的每日记录和外观设置会自动搬过来，旧版的开机自启会删掉。
+运行一次上面的一行命令（或者下载新的安装包，运行一次 `一键安装`）。旧版的每日记录和外观设置会自动搬过来，旧版的开机自启会删掉。
 
 </details>
 
@@ -278,7 +302,21 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugin
 
 ## 卸载
 
-运行 `一键卸载`（Windows 双击 `一键卸载.cmd`；macOS 在终端里用 `bash` 运行 `一键卸载.command`）：
+按你的系统运行一行命令：
+
+- Windows（PowerShell）：
+
+  ```powershell
+  $env:AGY_ZH_ACTION='uninstall'; irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+  ```
+
+- macOS（终端）：
+
+  ```bash
+  curl -fsSL https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.sh | bash -s uninstall
+  ```
+
+用安装包装的，也可以运行解压文件夹里的 `一键卸载`（Windows 双击 `一键卸载.cmd`；macOS 在终端里用 `bash` 运行 `一键卸载.command`）。卸载会：
 
 - 去掉快捷方式上的启动参数，删掉插件目录。刷新一下 Antigravity 窗口就变回英文。
 - 最后问要不要连数据目录一起删。保留的话，以后重装还能接着用以前的记录。

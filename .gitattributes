@@ -1,0 +1,2 @@
+# 一行命令安装的 macOS 脚本经 curl | bash 运行，带 CR 换行就会出错：在 Windows 上检出也保持 LF
+package/install.sh text eol=lf

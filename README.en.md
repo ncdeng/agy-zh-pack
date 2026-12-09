@@ -32,27 +32,51 @@ A Chinese plugin for Antigravity Desktop: a full Simplified Chinese UI, plus a u
 
 ## Install
 
+First install Antigravity and sign in once. Then copy the line for your system and run it.
+
 **Windows**
 
-1. Install Antigravity and sign in once.
-2. Download `agy-zh-pack-v<version>.zip` from [Releases](https://github.com/ncdeng/agy-zh-pack/releases/latest) and extract it anywhere.
-3. Double-click `一键安装.cmd`. If "Windows protected your PC" appears, click "More info", then "Run anyway".
-4. From now on, open Antigravity from the Start menu, desktop or taskbar icon. The installer adds `--remote-debugging-port=0` to these shortcuts.
+1. Open PowerShell: press the Windows key, type `PowerShell`, and press Enter.
+2. Paste this line and press Enter:
+
+   ```powershell
+   irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+   ```
+
+3. From now on, open Antigravity from the Start menu, desktop or taskbar icon. The installer adds `--remote-debugging-port=0` to these shortcuts.
 
 Antigravity can stay open during the install. If it was started without that flag, the installer asks you, and after you press Enter it reopens Antigravity.
 
 **macOS**
 
-1. Install Antigravity and sign in once.
-2. Extract the download. Open Terminal, type `bash` and a space, drag `一键安装.command` into the window, and press Enter.
+1. Open Terminal: press Command + Space, type `Terminal`, and press Enter.
+2. Paste this line and press Enter:
+
+   ```bash
+   curl -fsSL https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.sh | bash
+   ```
+
 3. The installer asks whether to create a launcher `Antigravity (agy-zh).app` in `~/Applications` (press Enter to create it, then drag it to the Dock to launch with the debugging port on the first try) and whether to reopen Antigravity automatically when started without the flag from other entry points (press Enter for yes).
 
-After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity. To get a new version later, click "更新" (Update) in this panel. Keep the extracted folder: you need it to uninstall.
+The line downloads the newest plugin files and installer, and checks the author's signature and every file before it installs. If the download fails, replace `cdn.jsdelivr.net` in the address with `fastly.jsdelivr.net` and try again.
+
+After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity. To get a new version later, click "更新" (Update) in this panel.
+
+<details>
+<summary>Install from the zip package</summary>
+
+1. Download `agy-zh-pack-v<version>.zip` from [Releases](https://github.com/ncdeng/agy-zh-pack/releases/latest) and extract it anywhere.
+2. Windows: double-click `一键安装.cmd`. If "Windows protected your PC" appears, click "More info", then "Run anyway".
+3. macOS: open Terminal, type `bash` and a space, drag `一键安装.command` into the window, and press Enter.
+
+If you installed from the zip, keep the extracted folder: you need it to uninstall.
+
+</details>
 
 <details>
 <summary>Upgrade from v1.x ("中文美化包")</summary>
 
-Download the new package and run `一键安装` once. Your daily records and look settings move over automatically, and the old auto-start entries are removed.
+Run the line above once (or download the new package and run `一键安装` once). Your daily records and look settings move over automatically, and the old auto-start entries are removed.
 
 </details>
 
@@ -279,7 +303,21 @@ Files in the data folder:
 
 ## Uninstall
 
-Run `一键卸载` (on Windows, double-click `一键卸载.cmd`; on macOS, run `一键卸载.command` with `bash` in Terminal):
+Run the line for your system:
+
+- Windows (PowerShell):
+
+  ```powershell
+  $env:AGY_ZH_ACTION='uninstall'; irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+  ```
+
+- macOS (Terminal):
+
+  ```bash
+  curl -fsSL https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.sh | bash -s uninstall
+  ```
+
+If you installed from the zip, you can also run `一键卸载` in the extracted folder (on Windows, double-click `一键卸载.cmd`; on macOS, run `一键卸载.command` with `bash` in Terminal). The uninstaller:
 
 - Removes the flag from the shortcuts and deletes the plugin folder. Reload the Antigravity window to get English back.
 - Asks whether to delete the data folder too. Keep it to continue your records after a reinstall.

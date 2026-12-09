@@ -1,0 +1,69 @@
+# agy-zh (Chinese plugin for Antigravity): one-line install for Windows. Run in PowerShell:
+#   Install:   irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+#   Uninstall: $env:AGY_ZH_ACTION='uninstall'; irm https://cdn.jsdelivr.net/gh/ncdeng/agy-zh-pack@main/package/install.ps1 | iex
+# It finds Antigravity.exe, downloads package/web-install.mjs and runs it with the Node built into Antigravity
+# (ELECTRON_RUN_AS_NODE=1). web-install.mjs downloads the newest plugin files and setup.mjs; the result is the same as
+# the install script in the zip.
+# Rules for this file:
+# - ASCII only. Windows PowerShell 5.1 decodes "irm | iex" text as Latin-1, so other characters would be garbled.
+#   Chinese messages are kept as UTF-8 base64 and decoded when shown (the text is in the comment above each one).
+# - No "exit": under "iex" it would close the user's PowerShell window. Everything runs in one script block and uses "return".
+# - Start-Process -NoNewWindow -Wait: Antigravity.exe is a GUI program, so PowerShell would not wait for it with "&".
+#   With -NoNewWindow it shares this console, so the questions of the installer show here and read the answers here.
+# Test-only environment variables: AGY_ZH_REF (a commit or branch in place of main), AGY_ZH_APP (path of Antigravity.exe).
+& {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
+  function Zh([string]$b64) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) }
+
+  $action = if ($env:AGY_ZH_ACTION) { $env:AGY_ZH_ACTION } else { 'install' }
+  Remove-Item Env:AGY_ZH_ACTION -ErrorAction SilentlyContinue
+  if ($action -ne 'install' -and $action -ne 'uninstall') { Write-Host '  AGY_ZH_ACTION must be install or uninstall.'; return }
+  if ($env:OS -ne 'Windows_NT') {
+    # "This script is for Windows only. On macOS, run the line from the README in Terminal."
+    Write-Host (Zh 'ICDov5nkuKrohJrmnKzlj6rnlKjkuo4gV2luZG93c+OAgm1hY09TIOivt+WcqOKAnOe7iOerr+KAnemHjOi/kOihjCBSRUFETUUg6YeM55qE6YKj5LiA6KGM5ZG95Luk44CC')
+    return
+  }
+  $agy = if ($env:AGY_ZH_APP) { $env:AGY_ZH_APP } else { Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe' }
+  if (-not (Test-Path -LiteralPath $agy)) {
+    # "Antigravity not found: <path>" / "Install Antigravity and sign in once, then run this line again."
+    Write-Host ((Zh 'ICDmsqHmib7liLAgQW50aWdyYXZpdHnvvJo=') + $agy)
+    Write-Host (Zh 'ICDor7flhYjlronoo4UgQW50aWdyYXZpdHkg5bm255m75b2V5LiA5qyh77yM5YaN6L+Q6KGM6L+Z5LiA6KGM5ZG95Luk44CC')
+    return
+  }
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+  $ref = if ($env:AGY_ZH_REF) { $env:AGY_ZH_REF } else { 'main' }
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('agy-zh-web-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory -Path $tmp | Out-Null
+  $js = Join-Path $tmp 'web-install.mjs'
+  $got = $null
+  foreach ($h in 'cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'raw.githubusercontent.com') {
+    $url = if ($h -eq 'raw.githubusercontent.com') { "https://raw.githubusercontent.com/ncdeng/agy-zh-pack/$ref/package/web-install.mjs" } else { "https://$h/gh/ncdeng/agy-zh-pack@$ref/package/web-install.mjs" }
+    try {
+      Invoke-WebRequest -Uri $url -OutFile $js -UseBasicParsing -TimeoutSec 60
+      if ((Get-Item -LiteralPath $js).Length -gt 0) { $got = $h; break }
+    } catch {}
+  }
+  if (-not $got) {
+    # "Download failed: cannot reach jsDelivr or GitHub. Check the network and try again, or install from the zip on the Releases page."
+    Write-Host (Zh 'ICDkuIvovb3lpLHotKXvvJrov57kuI3kuIoganNEZWxpdnIg5ZKMIEdpdEh1YuOAguivt+ajgOafpee9kee7nOWQjuWGjeivle+8m+S5n+WPr+S7peS7jiBodHRwczovL2dpdGh1Yi5jb20vbmNkZW5nL2FneS16aC1wYWNrL3JlbGVhc2VzL2xhdGVzdCDkuIvovb3lronoo4XljIXlronoo4XjgII=')
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    return
+  }
+
+  $saved = @{}
+  foreach ($k in 'ELECTRON_RUN_AS_NODE', 'AGY_ZH_MIRROR', 'NODE_USE_ENV_PROXY') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
+  try {
+    [Environment]::SetEnvironmentVariable('ELECTRON_RUN_AS_NODE', '1', 'Process')
+    [Environment]::SetEnvironmentVariable('AGY_ZH_MIRROR', $got, 'Process')
+    [Environment]::SetEnvironmentVariable('NODE_USE_ENV_PROXY', '1', 'Process')
+    Start-Process -FilePath $agy -ArgumentList @(('"' + $js + '"'), $action) -NoNewWindow -Wait | Out-Null
+  } catch {
+    # "Could not run the Node built into Antigravity: <error>"
+    Write-Host ((Zh 'ICDmsqHog73ov5DooYwgQW50aWdyYXZpdHkg6Ieq5bim55qEIE5vZGXvvJo=') + $_.Exception.Message)
+  } finally {
+    foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}

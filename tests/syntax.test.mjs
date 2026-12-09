@@ -18,7 +18,8 @@ test('JS 文件都能通过 node --check', () => {
     ...fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => f.endsWith('.mjs')).map((f) => 'tools/' + f),
     ...fs.readdirSync(path.join(ROOT, 'tools', 'dev')).filter((f) => f.endsWith('.mjs')).map((f) => 'tools/dev/' + f),
     'package/build.mjs',
-    'package/app/setup.mjs'];
+    'package/app/setup.mjs',
+    'package/web-install.mjs'];
   for (const f of files) {
     try { execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); }
     catch (e) { assert.fail(`${f}：${String(e.stderr || e.message).trim().split('\n').slice(0, 5).join('\n')}`); }

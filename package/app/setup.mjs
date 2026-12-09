@@ -1,5 +1,6 @@
 // agy-zh：Antigravity 中文插件（v2.0 起是 Antigravity 插件）：安装 / 卸载。
-// Windows 由“一键安装.cmd / 一键卸载.cmd”调用，macOS 由同名的 .command 调用；都用 Antigravity 自带的 Node 运行
+// Windows 由“一键安装.cmd / 一键卸载.cmd”调用，macOS 由同名的 .command 调用；一行命令安装时由 package/web-install.mjs 调用
+// （它用的是 main 上的本文件，插件文件是最新的版本标签：改这里时要保证还能装最新已发布的版本）。都用 Antigravity 自带的 Node 运行
 // （Antigravity.exe / Antigravity 设 ELECTRON_RUN_AS_NODE=1），不用另装 Node.js：
 //   setup.mjs install | uninstall
 //
@@ -24,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
+import tty from 'node:tty';
 import net from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -74,6 +76,29 @@ const ok = (s) => say('  [完成] ' + s);
 const warn = (s) => say('  [注意] ' + s);
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2), 'utf8'); };
+// 读回答用的输入。Windows 上 Antigravity.exe 是窗口程序，以 Node 模式运行时拿不到控制台的标准输入：fd 0 是空设备
+// （字符设备、不是终端），readline 一开始就读到结尾，每个问题都直接按默认回答——Antigravity 开着时不等确认就关掉它，
+// 卸载时不问就删数据目录。12-09 实测终端面板和双击 .cmd 开的新窗口都这样（v2.0 改用 Antigravity 自带的 Node 起就是这样）；
+// macOS 的 Antigravity Helper 没有这个问题。这时直接打开控制台输入 CONIN$ 来读（两种窗口里实测都能等到回答）。
+// 标准输入是管道或文件（测试、脚本喂回答）时照旧读它。AGY_SETUP_CONIN=1 / 0 强制用 / 不用 CONIN$；
+// 测试模式（AGY_SETUP_TEST=1）默认不用，免得在没人看的隐藏控制台里一直等。
+let answerStream = null;
+let inputIsConsole = !!process.stdin.isTTY;
+const answerInput = () => {
+  const want = process.env.AGY_SETUP_CONIN ? process.env.AGY_SETUP_CONIN === '1' : !TEST;
+  if (IS_WIN && want && !process.stdin.isTTY) {
+    let nul;
+    try { nul = fs.fstatSync(0).isCharacterDevice(); } catch { nul = true; } // 根本没有标准输入也算
+    if (nul) {
+      try {
+        const fd = fs.openSync('\\\\.\\CONIN$', 'r+');
+        if (tty.isatty(fd)) { inputIsConsole = true; return new tty.ReadStream(fd); }
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+  return process.stdin;
+};
 let rl = null;
 let inputClosed = false;
 const pendingLines = [];
@@ -81,15 +106,17 @@ const waiters = [];
 const ask = (q) => new Promise((resolve) => {
   process.stdout.write(q);
   if (!rl) {
-    rl = readline.createInterface({ input: process.stdin });
+    answerStream = answerInput();
+    rl = readline.createInterface({ input: answerStream });
     rl.on('line', (l) => { const w = waiters.shift(); if (w) w(l.trim()); else pendingLines.push(l.trim()); });
     rl.on('close', () => { inputClosed = true; while (waiters.length) waiters.shift()(''); });
   }
   if (pendingLines.length) resolve(pendingLines.shift());
   else if (inputClosed) resolve('');
   else waiters.push(resolve);
-}).then((a) => { if (!process.stdin.isTTY) say(a); return a; });
-const closeInput = () => { if (rl) rl.close(); };
+}).then((a) => { if (!inputIsConsole) say(a); return a; });
+// CONIN$ 的流要关掉，不然它一直挂着，进程退不出去
+const closeInput = () => { if (rl) rl.close(); if (answerStream && answerStream !== process.stdin) answerStream.destroy(); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ps = (cmd) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', windowsHide: true }).trim();
 const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
@@ -399,7 +426,11 @@ async function install() {
   }
   say('  插件的面板：Antigravity 右上角的“插件”菜单 → agy-zh（运行状态、在线更新、版本更新）。');
   say('  以后有新版本，在面板里点“更新”就行（装之前校验作者签名），不用再下载安装包。');
-  say('  请保留这个文件夹：以后卸载要用里面的脚本。');
+  // 用一行命令装的（package/web-install.mjs 运行本程序，安装包放在临时目录、装完就删）：告诉用户卸载用哪一行命令
+  if (process.env.AGY_ZH_UNINSTALL_CMD) {
+    say(`  以后要卸载，在${IS_WIN ? ' PowerShell ' : '“终端”'}里运行这一行：`);
+    say('  ' + process.env.AGY_ZH_UNINSTALL_CMD);
+  } else say('  请保留这个文件夹：以后卸载要用里面的脚本。');
   say('');
 }
 

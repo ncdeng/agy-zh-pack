@@ -84,11 +84,13 @@ The private key is kept on the author's computer, encrypted with Windows DPAPI (
 | `tools/publish.mjs` | Release with one command: tests, version number, signing, build, commit and tag, push, GitHub release, `data/meta.json` |
 | `tools/update-prices.mjs` | Updates `data/prices.json` from the official pricing pages |
 | `.github/workflows/update-prices.yml` | Runs that script every day; commits when a price changes and opens an issue when there is a problem |
-| `.github/workflows/purge-cdn.yml` | Clears the jsDelivr cache after the dictionary or `data/` is pushed |
+| `.github/workflows/purge-cdn.yml` | Clears the jsDelivr cache after the dictionary, `data/` or the one-line install scripts are pushed |
 | `.github/workflows/test.yml` | Runs the tests in `tests/` at each push |
 | `tests/` | Tests: limit calculation, data file reading and writing, CLI databases, translator, status bar language, data files, syntax and version numbers |
 | `package/app/setup.mjs` | Install, uninstall |
 | `package/build.mjs` | Builds the package |
+| `package/install.sh`, `package/install.ps1` | Entry points of the one-line install and uninstall (`curl … \| bash` on macOS, `irm … \| iex` on Windows): find the Node built into Antigravity, then download and run `web-install.mjs`. `install.ps1` must use ASCII characters only and must not use `exit` (the file header gives the reasons) |
+| `package/web-install.mjs` | Downloader of the one-line install: gets the newest version number and `setup.mjs` at the latest commit of main, gets the signed manifest and plugin files at the version tag and checks each one, puts them in a temporary folder, runs `setup.mjs`, and deletes the folder after it. It uses `setup.mjs` from main, so a change to `setup.mjs` must still install the newest released version |
 | `macos/` | macOS scripts for running from source (the v1.x way); to install the plugin, use the package |
 | `docs/images/` | The screenshots in the README: `palettes.png` (8 palettes), `skins.png` (3 shapes), `statusbar.png`, `panel.png`, `usage.png`. The palette, shape and status bar images use sample numbers, not local conversations |
 | `docs/testing.md`, `docs/development.md` | Test records; how it works and development (this page). Each has an English version `*.en.md` |
