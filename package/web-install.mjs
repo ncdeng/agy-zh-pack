@@ -15,6 +15,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import net from 'node:net';
+import dns from 'node:dns';
+
+// 网络慢的时候，Node 的 fetch 一个域名有几个地址时每个只等 250 毫秒，全部换完就报 ETIMEDOUT（fetch failed），
+// curl 等十几秒能取到的地址 Node 不到 1 秒就放弃（12-09 在校园网的 Mac 上实测）。改成每个地址等 5 秒，先试 IPv4（不少网络没有 IPv6）。
+try { net.setDefaultAutoSelectFamilyAttemptTimeout(5000); } catch {}
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 const REPO = 'ncdeng/agy-zh-pack';
 export const MIRRORS = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'raw.githubusercontent.com'];
@@ -67,19 +74,25 @@ const ok = (s) => say('  [完成] ' + s);
 const warn = (s) => say('  [注意] ' + s);
 
 async function get(url, ms = 30000) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms) });
+  let res;
+  try { res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms) }); } catch (e) {
+    const c = e && e.cause;
+    throw Error((e && e.name === 'TimeoutError') ? `${ms / 1000} 秒没取到` : `${e.message}${c && (c.code || c.message) ? '：' + (c.code || c.message) : ''}`);
+  }
   if (!res.ok) throw Error(`HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
-// 按顺序试镜像，第一个取到、而且 check 不报错的为准。返回 { buf, host }
+// 按顺序试镜像，第一个取到、而且 check 不报错的为准；一轮都不行再试一轮（网络慢时常有一时连不上）。返回 { buf, host }
 async function fromMirrors(order, ref, rel, check = () => {}) {
   const errs = [];
-  for (const host of order) {
-    try {
-      const buf = await get(fileUrl(host, ref, rel));
-      check(buf);
-      return { buf, host };
-    } catch (e) { errs.push(`${host}: ${e.message}`); }
+  for (let round = 0; round < 2; round++) {
+    for (const host of order) {
+      try {
+        const buf = await get(fileUrl(host, ref, rel));
+        check(buf);
+        return { buf, host };
+      } catch (e) { if (round === 1) errs.push(`${host}: ${e.message}`); }
+    }
   }
   throw Error(`下载 ${rel} 失败（${errs.join('；')}）`);
 }
