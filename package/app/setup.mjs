@@ -282,8 +282,10 @@ export function createMacLauncher({ appPath = AGY_APP, launcherPath = MAC_LAUNCH
   return { launcherPath, binPath, hasIcon };
 }
 
-export function removeMacLauncher(launcherPath = MAC_LAUNCHER_APP) {
+// 删之前先从 LaunchServices 注销：只删文件会在 LaunchServices 里留下注册记录（12-09 在 macOS 15.7.9 上实测留 3 条）
+export function removeMacLauncher(launcherPath = MAC_LAUNCHER_APP, { unregister = !TEST } = {}) {
   if (!fs.existsSync(launcherPath)) return false;
+  if (unregister && IS_MAC && fs.existsSync(LSREGISTER)) run(LSREGISTER, ['-u', launcherPath]);
   fs.rmSync(launcherPath, { recursive: true, force: true });
   return true;
 }

@@ -209,7 +209,7 @@ test('createMacLauncher / removeMacLauncher：生成完整 .app 结构、复制�
   assert.doesNotMatch(fs.readFileSync(path.join(launcherPath, 'Contents', 'Info.plist'), 'utf8'), /CFBundleIconFile/);
 
   // 卸载清理
-  assert.equal(removeMacLauncher(launcherPath), true);
+  assert.equal(removeMacLauncher(launcherPath, { unregister: false }), true);
   assert.equal(fs.existsSync(launcherPath), false);
-  assert.equal(removeMacLauncher(launcherPath), false);
+  assert.equal(removeMacLauncher(launcherPath, { unregister: false }), false);
 });
