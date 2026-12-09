@@ -42,7 +42,7 @@ Antigravity 开着也可以装。这次启动没带这个参数时，安装程�
 
 1. 安装 Antigravity，登录一次。
 2. 解压安装包。打开“终端”，输入 `bash` 和一个空格，把 `一键安装.command` 拖进窗口，按回车。
-3. 安装程序问“没带调试端口启动时要不要自动重开”，回车选自动重开。
+3. 安装程序会问要不要在 `~/Applications` 创建带参数的启动器 `Antigravity (agy-zh).app`（回车创建，拖到程序坞代替原图标即可首次直接生效），以及从其他入口没带调试端口启动时要不要自动重开（回车选自动重开）。
 
 装好以后，在 Antigravity 右上角的“插件”菜单里打开 **agy-zh**。以后有新版本，在这个面板里点“更新”。请保留解压出来的文件夹，卸载时要用。
 
@@ -226,9 +226,9 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 插件经 Antigravity 的 Chromium 远程调试端口改界面。Antigravity 2.33.0 起，要带 `--remote-debugging-port` 启动才有这个端口。
 
 - **Windows**：安装程序给目标是 `%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe` 的快捷方式加上 `--remote-debugging-port=0`（随机端口）。Antigravity 自动更新改掉快捷方式时，插件会补回去。
-- **macOS**：从程序坞或启动台打开时总是不带参数。
+- **macOS**：从原版程序坞图标或启动台直接打开时不带参数。安装时可在 `~/Applications` 创建带参数的启动器 `Antigravity (agy-zh).app`，拖到程序坞代替原图标即可首次直接带参数启动（不修改原版 `Antigravity.app`）。
 
-这次启动没带参数时，插件约 20 秒后按面板里的设置处理：
+这次启动没带参数时，插件约 3～5 秒确认进程无调试参数后按面板里的设置处理（若本来带了参数只是端口一时卡顿，则保持 20 秒缓冲且不会重开）：
 
 | 设置 | 做什么 |
 |---|---|
