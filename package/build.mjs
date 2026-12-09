@@ -44,7 +44,8 @@ for (const [rel, buf] of files) {
   fs.writeFileSync(path.join(OUT, 'app', rel), buf);
 }
 fs.writeFileSync(path.join(OUT, 'app', 'plugin-manifest.json'), manifestText);
-fs.copyFileSync(path.join(HERE, 'app', 'setup.mjs'), path.join(OUT, 'app', 'setup.mjs'));
+// 安装程序也统一成 LF：Windows 上 git 检出的工作区文件是 CRLF（v2.0.28 及以前的包里都是），以后有跨行的模板字符串时 CR 会混进生成的脚本
+fs.writeFileSync(path.join(OUT, 'app', 'setup.mjs'), fs.readFileSync(path.join(HERE, 'app', 'setup.mjs'), 'utf8').replace(/\r\n/g, '\n'));
 
 // Windows：.cmd（只用 ASCII，提示文字由 setup.mjs 输出）
 const cmd = (action) => [
