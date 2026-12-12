@@ -758,7 +758,8 @@ function recentHistory(n = HISTORY_PUSH_DAYS) {
 
 // ---------- 细粒度额度读数（2026-11-22 加，v1.6） ----------
 // quota-samples.json：{ v: 1, a: { 账号键: [[时间毫秒, 桶 ID, 已用比例, 重置时间毫秒], …] } }，每个账号留最近 8 天。
-// 页面大约每 3 分钟查一次额度，每查到一次（时间戳变了）记一笔，只记每周额度。用来算最近 24 小时的用量速度（预估用）。
+// 页面在用过模型以后约 5 分钟查一次额度（在后台 15 分钟，没在用 60 分钟，见 statusbar.js 的 quotaDue；2026-12-12 以前一律 3 分钟），
+// 每查到一次（时间戳变了）记一笔，只记每周额度。用来算最近 24 小时的用量速度（预估用）。
 // 每天的历史只有“当天用掉多少”，看不出一天里什么时候用的，所以另记这个。
 // f（2026-12-12 加）：{ 账号键: 同样的格式 }，5 小时额度的读数，只留 6 小时；换过账号时推 5 小时的 cap 要用（见 accountMix）。
 const SAMPLES_FILE = path.join(DATA, 'quota-samples.json');
@@ -1508,7 +1509,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.29';
+const PACK_VERSION = '2.0.30';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [

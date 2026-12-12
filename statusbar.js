@@ -468,13 +468,15 @@ function agyStatusBar(CFG) {
     S.onMessage(name, p);
   };
 
-  // 额度（5 小时、每周）：后台接口 RetrieveUserQuotaSummary。应用只在打开“查看用量”时才调，
-  // 所以这里每 3 分钟自己查一次（只读，和应用发的请求一样；forceRefresh=false，用后台的缓存）。
+  // 额度（5 小时、每周）：后台接口 RetrieveUserQuotaSummary，和应用的“查看用量”是同一个（只读；forceRefresh=false，后台有缓存就用缓存）。
+  // 应用只在打开模型菜单或“查看用量”时才调，所以这里自己查，什么时候查见 quotaDue（2026-12-12 起只在用过模型以后查，原来一律 3 分钟一次）。
   // 走 window.fetch（也就是上面的包装），返回结果由旁听交给 S.onMessage。
   S.fetchQuota = () => {
     if (!S.lsHeaders || !S.lsService || S.quotaPending) return;
     S.quotaPending = true;
     S.quotaAskAt = Date.now();
+    S.quotaRetryAt = 0;
+    S.quotaUse = typeof S.usageKey === 'function' ? S.usageKey() : '';
     const p = enc.encode('{}');
     const f = new Uint8Array(5 + p.length);
     new DataView(f.buffer).setUint32(1, p.length);
@@ -485,15 +487,43 @@ function agyStatusBar(CFG) {
       .catch(() => {})
       .then(() => {
         S.quotaPending = false;
-        // 2026-11-22：刚启动时页面可能还停在引导页，第一次查不到额度，每周额度要等 3 分钟后的下一轮才出来。
-        // 查完 1.5 秒还没拿到这次的结果，就改成 20 秒后再查（连续最多 3 次，之后回到每 3 分钟一次）。
+        // 2026-11-22：刚启动时页面可能还停在引导页，第一次查不到额度，每周额度要等下一轮才出来。
+        // 查完 1.5 秒还没拿到这次的结果，就改成 20 秒后再查（连续最多 3 次，之后照 quotaDue 的间隔）。
         setTimeout(() => {
           if (S.quota && S.quota.at >= askAt) { S.quotaQuick = 0; return; }
           if ((S.quotaQuick || 0) >= 3) return;
           S.quotaQuick = (S.quotaQuick || 0) + 1;
-          S.quotaAskAt = Date.now() - 150000; // 定时器在离上次查询 170 秒时再查，也就是约 20 秒后
+          S.quotaRetryAt = Date.now() + 18500;
         }, 1500);
       });
+  };
+
+  // 现在该不该查额度（2026-12-12，用户要的“克制一些”；原来不管有没有在用、窗口在不在前面，一律每 3 分钟一次）。
+  // 额度只有用了模型才会变，所以看上次查过以后有没有新的调用：
+  //   有新的调用，或者正在跑：窗口看得见时 5 分钟一次，在后台时 15 分钟一次；
+  //   没有新的调用：看得见时 60 分钟一次（别的电脑可能也在用这个号），在后台时不查；
+  //   某个额度到了重置时间：查一次（同一个重置时间只为它查一次）。
+  // 应用自己查过（打开模型菜单、“查看用量”）的结果由旁听拿到，从那时重新计时。
+  // c：{ now, askAt 上次去查, at 手里读数的时间（没有是 0）, retryAt, hid 在后台, used 有没有新的调用（函数，用到才算）, resets 各个重置时间, resetAsked }
+  const QUOTA_EVERY = { busy: 5 * 60e3, hiddenBusy: 15 * 60e3, idle: 60 * 60e3 };
+  const quotaDue = (c) => {
+    if (c.retryAt) return c.now >= c.retryAt;
+    const gap = c.now - Math.max(c.askAt, c.at);
+    if (gap < 60e3) return false;
+    if (c.at && c.resets.some((r) => r > c.at && r <= c.now && r > c.resetAsked)) return 'reset';
+    if (gap < (c.hid ? QUOTA_EVERY.hiddenBusy : QUOTA_EVERY.busy)) return false;
+    if (!c.at || c.used()) return true;
+    return !c.hid && gap >= QUOTA_EVERY.idle;
+  };
+  S.quotaTick = (hid, running) => {
+    if (!S.lsHeaders || S.quotaPending) return;
+    const now = Date.now();
+    const resets = ((S.quota && S.quota.groups) || []).flatMap((g) => (g.buckets || []).map((b) => new Date(b.resetTime || 0).getTime())).filter((r) => r > 0);
+    const due = quotaDue({ now, askAt: S.quotaAskAt || 0, at: (S.quota && S.quota.at) || 0, retryAt: S.quotaRetryAt || 0, hid, resets, resetAsked: S.quotaResetAsked || 0,
+      used: () => running || (typeof S.usageKey === 'function' && S.usageKey() !== S.quotaUse) });
+    if (!due) return;
+    if (due === 'reset') S.quotaResetAsked = Math.max(...resets.filter((r) => r <= now));
+    S.fetchQuota();
   };
 
   // 向本机后台发一个一元请求（grpc-web+json），返回解析好的 JSON；拿不到就是 null
@@ -1482,6 +1512,7 @@ function agyStatusBar(CFG) {
         (cap.exact === false ? '（还在统计）' : ''));
       if (cap && cap.mix) lines.push(cap.mix);
       if (est && weekly) lines.push(SHARE_NOTE);
+      if (S.quota.at) lines.push('读数 ' + hmOf(S.quota.at));
       if (S.account) lines.push('账号 ' + S.account.m + (S.account.t ? '（' + S.account.t + '）' : ''));
       const tip = lines.join('\n');
       return tag(weekly ? 'qw' : 'q5', seg('quota', ICON(weekly ? 'weekly' : 'h5'), pieces, tip, k));
@@ -2034,6 +2065,8 @@ function agyStatusBar(CFG) {
     const live = { usd: vals.reduce((a, b) => a + b, 0), convs: vals.filter((v) => v > 0).length, models: sumDet(book.det) };
     return withCli(Object.assign({}, h || {}, h && h.usd > live.usd ? {} : live), name);
   };
+  // 今天用了多少（桌面版 + agy CLI）：查额度时记下，以后变了就是又用过模型（见 quotaDue）
+  S.usageKey = () => { const r = dayRecord(dayName()) || {}; return dayName() + '|' + (+r.usd || 0).toFixed(4); };
   const cliNote = (c) => 'agy CLI ' + fmtUsd(c.usd) + ' · ' + c.convs + ' 个对话 · ' + c.calls + ' 次调用';
   const lastDays = (n) => { // 今天在前
     const out = [];
@@ -2283,6 +2316,9 @@ function agyStatusBar(CFG) {
     const m = h.mix && h.mix[id];
     return m && Math.abs(m.reset - reset) < 3600e3 ? m : null;
   };
+  // 换过账号时，这个号新增的已用满多少才推 cap：谷歌给的已用比例会上下浮动（12-12 实测每周额度 64.24% → 63.78%），
+  // 新增只有 1% 左右时推出来的数从 $520 跳到 $930，没有参考意义
+  const MIX_MIN = 0.05;
   // 这些时段里的花费和增加的已用比例
   const mixCost = (grp, m, used) => {
     const r = { usd: 0, tok: 0, exact: true, failed: 0, used: 0 };
@@ -2297,11 +2333,11 @@ function agyStatusBar(CFG) {
   // 悬停里的说明：从什么时候起算、这段时间已用涨了多少
   const mixTx = (m, used) => (!m.spans.length ? '刚换账号，这个号的花费还没开始统计'
     : '换过账号：只算这个号' + (m.spans.length > 1 ? '在用的 ' + m.spans.length + ' 段时间' : m.spans[0][2] > 0 ? ' ' + mdhm(m.spans[0][0]) + ' 起的' : '的') + '，已用 +' + pctTx(used) +
-      (used < 0.01 ? '，满 1% 再推上限' : ''));
+      (used < MIX_MIN ? '，满 5% 再推上限' : ''));
   // 推 cap：没换过账号时 = 花费 ÷ 已用；换过时 = 时段里的花费 ÷ 时段里增加的已用（花费没按调用时间算好以前不推，差得太远）
   const capFrom = (c, used, mix) => {
-    const ok = used >= 0.01 && c.usd > 0 && (!mix || c.exact);
-    const r = { usd: c.usd, tok: c.tok, failed: c.failed, cap: ok ? c.usd / used : 0, capTok: ok ? c.tok / used : 0, rough: used < 0.05 };
+    const ok = used >= (mix ? MIX_MIN : 0.01) && c.usd > 0 && (!mix || c.exact);
+    const r = { usd: c.usd, tok: c.tok, failed: c.failed, cap: ok ? c.usd / used : 0, capTok: ok ? c.tok / used : 0, rough: used < (mix ? 0.1 : 0.05) };
     return mix ? Object.assign(r, { mix: mixTx(mix, used), mixUsed: used }) : r;
   };
   // 整周额度（cap，11-22 用户要的“预计周限额”）：这个周期开始到现在，这一组模型的花费和 token ÷ 已用比例，推出用满 100% 大约多少钱。
@@ -2743,9 +2779,9 @@ function agyStatusBar(CFG) {
         const rows = pcs.map((e) => {
           const c = e.mix ? mixCost(grp, e.mix, e.used) : cycleCost(grp, e.start, e.end);
           const used = e.mix ? c.used : e.used; // 那个周期里换过账号：只算这个号在用的时段
-          const capOk = used >= 0.01 && c.usd > 0;
+          const capOk = used >= (e.mix ? MIX_MIN : 0.01) && c.usd > 0;
           return [md(e.start) + ' → ' + md(e.end), pctTx(e.used), fmtUsd(c.usd), fmtTok(c.tok), capOk ? fmtUsd(c.usd / used) : '—',
-            (e.early ? ' ' + RESET_MARK : '') + (e.mix ? ' 换过账号' : '') + (capOk && used < 0.05 ? ' 很粗' : '') + (c.exact ? '' : ' 统计中')];
+            (e.early ? ' ' + RESET_MARK : '') + (e.mix ? ' 换过账号' : '') + (capOk && used < (e.mix ? 0.1 : 0.05) ? ' 很粗' : '') + (c.exact ? '' : ' 统计中')];
         });
         const w = [0, 1, 2, 3, 4].map((i) => Math.max(...rows.map((r) => r[i].length)));
         tip += '\n\n以前的周期（用了 · 花了 · token · cap）：' +
@@ -4807,8 +4843,11 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     S.timer = setInterval(() => {
       ticks++;
       if (!S.lsHeaders && ticks >= 3) lsFromStorage(); // 2.35 起：3 秒还没看到应用发请求，先用 localStorage 里的令牌
-      // 按时间判断（不按 ticks）：窗口在后台时 Chromium 把定时器压到约每分钟一次，按 ticks 算会变成半小时才查一次
-      if (Date.now() - (S.quotaAskAt || 0) >= 170000 && (!S.quota || Date.now() - S.quota.at > 170000)) S.fetchQuota();
+      // 额度（见 quotaDue）：10 秒看一次该不该查。按时间判断、不按 ticks：窗口在后台时 Chromium 把定时器压到约每分钟一次
+      if (Date.now() - (S.quotaChkAt || 0) >= 10000) {
+        S.quotaChkAt = Date.now();
+        S.quotaTick(hidden(), !!(S.casActive || (S.lastConv && isRunning(S.lastConv))));
+      }
       const casEvery = S.casActive || (S.lastConv && isRunning(S.lastConv)) ? 3000 : 15000;
       if (S.lsHeaders && document.visibilityState !== 'hidden' && Date.now() - (S.casAskAt || 0) >= casEvery) S.fetchCascades();
       if (S.lsHeaders && document.visibilityState !== 'hidden') { try { S.refreshCosts(); } catch (e) { /* 费用估算出错不影响其他显示 */ } }

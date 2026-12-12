@@ -73,19 +73,20 @@ test('weekCap / cap5：换过账号时 = 时段里的花费 ÷ 增加的已用�
   const S = { account: { key: B }, history: { acct: { key: B }, mix: { 'gemini-weekly': { reset, spans: [[t0, null, 0.6293, null]], off }, 'gemini-5h': { reset: now + H, spans: [[now - 4 * H, null, 0, null]], off } } } };
   const f = mkCap(S, cost);
   asks.length = 0;
-  const r = f.weekCap('gemini', { used: 0.6693, reset });
+  const r = f.weekCap('gemini', { used: 0.7093, reset });
   assert.deepEqual(asks, [[t0, Infinity, off]]);
-  assert.ok(near(r.cap, 500) && r.usd === 20 && r.rough && near(r.mixUsed, 0.04), JSON.stringify(r));
-  assert.match(r.mix, /^换过账号：只算这个号 .* 起的，已用 \+4\.0%$/);
-  const few = f.weekCap('gemini', { used: 0.6361, reset });
-  assert.equal(few.cap, 0, '新增不到 1% 不推');
-  assert.match(few.mix, /满 1% 再推上限$/);
+  assert.ok(near(r.cap, 250) && r.usd === 20 && r.rough && near(r.mixUsed, 0.08), JSON.stringify(r));
+  assert.match(r.mix, /^换过账号：只算这个号 .* 起的，已用 \+8\.0%$/);
+  const few = f.weekCap('gemini', { used: 0.6693, reset });
+  assert.equal(few.cap, 0, '新增不到 5% 不推：读数会上下浮动，推出来差得远');
+  assert.match(few.mix, /\+4\.0%，满 5% 再推上限$/);
+  assert.equal(f.weekCap('gemini', { used: 0.62, reset }).mixUsed, 0, '读数比开始时还低：当成没有新增');
   assert.ok(near(f.cap5('gemini', 0.2, now + H).cap, 100), '5 小时从 0 开始，除以全部已用');
   assert.equal(f.weekCap('3p', { used: 0.5, reset }).mix, undefined, '别的桶照原来的');
   assert.equal(f.weekCap('gemini', { used: 0.01, reset: reset + 7 * D }).mix, undefined, '已经是下一个周期');
   // 花费还在按整天算：不推
   const g = mkCap(S, () => ({ usd: 72, tok: 1, exact: false, failed: 0 }));
-  assert.equal(g.weekCap('gemini', { used: 0.6693, reset }).cap, 0);
+  assert.equal(g.weekCap('gemini', { used: 0.7093, reset }).cap, 0);
   // 刚换账号，历史还是上一个账号的
   S.account = { key: A };
   const w = f.weekCap('gemini', { used: 0.8, reset });

@@ -187,8 +187,9 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 
 - For the weekly quota, the pace is the last 24 hours (at least 6 hours of readings), or the week's average if there is no such data. For the 5h quota, the pace is the average over this 5-hour window, starting 30 minutes in.
 - Cost uses standard API prices; tokens are projected in the same ratio. The tooltip shows money and tokens, and the cap of each of the last 4 weekly cycles. A smaller cap can mean that the quota got tighter.
+- Quota readings come from the same interface as the "View usage" menu; reading them uses no quota. After model use, the plugin reads every 5 minutes, or every 15 minutes when the window is in the background. Without use, it reads once an hour, and not at all in the background. When you open "View usage", the plugin uses that result. The tooltip shows the time of the reading.
 - Quotas belong to the account. With family sharing, or when other computers use the same account, `cap` is too low and `est` is too high.
-- If you switch accounts during a cycle, `cap` uses only the periods when the current account was in use: the cost in these periods ÷ the used share added in these periods. It appears after the account has used 1% more; until then the line says `cap: waiting (account switched)`. Today's cost and the daily totals still include all accounts on this computer.
+- If you switch accounts during a cycle, `cap` uses only the periods when the current account was in use: the cost in these periods ÷ the used share added in these periods. It appears after the account has used 5% more; until then the line says `cap: waiting (account switched)`. Today's cost and the daily totals still include all accounts on this computer.
 
 ## Cost
 
