@@ -151,6 +151,8 @@ Click `theme` at the top right of the daily usage panel. Changes apply at once, 
 
 ## Quota estimates
 
+In **Daily usage → Theme → Quota source**, the HUD and plugin panel follow the model by default. Select Gemini, Claude/GPT or Both to keep the same limits visible when switching models. These are Antigravity limits, not external API balances. The setting does not affect billing or usage records.
+
 At the bottom of the daily usage panel, one line per quota, for example:
 
 ```
