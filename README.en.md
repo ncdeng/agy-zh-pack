@@ -82,7 +82,7 @@ The line downloads the newest plugin files and installer, and checks the author'
 
 After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity.
 
-- The Chinese UI is on by default. To keep the interface in English, turn off "中文界面" (Chinese UI) in this panel. The HUD stays.
+- The Chinese UI turns on by itself only when the system language is Chinese. In other languages the interface stays in English. You can change this at any time with the "中文界面" (Chinese UI) switch in this panel. Upgrades keep the current setting.
 - To get a new version later, click "更新" (Update) in this panel.
 
 <details>

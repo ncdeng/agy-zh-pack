@@ -198,7 +198,21 @@ function barConfig() {
   return { costDay: readCostBook(), history: recentHistory(), look: readLook(), remote: remoteForPage(), barOff: !barOn() };
 }
 // 插件面板的两个开关（v2.0.15，存在 look.json）：中文界面、显示状态栏
-const zhOn = () => (readLook() || {}).zh !== 'off';
+// 中文界面（look.json 的 zh）：'on' / 'off' 是用户选的；'auto' 跟随系统语言，只有新装的才写（见 initLook，2026-12-12）；没有这一项 = 开（以前装的，保持原样）
+const zhOn = () => { const v = (readLook() || {}).zh; return v === 'auto' ? sysZh() : v !== 'off'; };
+// 系统语言算不算中文：插件进程的系统区域，或者 Antigravity 页面的语言列表（navigator.languages）里有中文就算。
+// 两处都看：Windows 上界面语言、语言列表、区域格式可以各不相同，例如界面是英文、语言列表和区域是中文
+let pageLangs = []; // 连上第一个窗口时读一次（见 readPageLangs）
+const sysZh = () => [Intl.DateTimeFormat().resolvedOptions().locale, ...pageLangs].some((l) => /^zh\b/i.test(String(l)));
+async function readPageLangs(send) {
+  if ((readLook() || {}).zh !== 'auto' || sysZh()) return; // 用户选过，或者已经认出是中文：不用问页面
+  try {
+    const r = await send('Runtime.evaluate', { expression: 'JSON.stringify(navigator.languages || [navigator.language])', returnByValue: true });
+    const l = JSON.parse(r.result.value);
+    if (Array.isArray(l)) pageLangs = l.slice(0, 20).map((x) => String(x).slice(0, 20));
+    log(`chinese ui follows the system language: ${sysZh() ? 'on' : 'off'} (${[Intl.DateTimeFormat().resolvedOptions().locale, ...pageLangs].join(', ')})`);
+  } catch {}
+}
 const barOn = () => (readLook() || {}).statusbar !== 'off';
 // 关汉化时先把译文换回原文（setPaused），再停掉翻译器（disable 只停、不换回）
 const I18N_OFF_JS = 'window.__agyI18n && (window.__agyI18n.setPaused && window.__agyI18n.setPaused(true, true), window.__agyI18n.disable());';
@@ -219,6 +233,13 @@ function readLook() {
 }
 // zh（中文界面）、statusbar（显示状态栏）：插件面板的两个开关（v2.0.15），'off' = 关。页面的 Theme 页不知道这两项，
 // 页面交来的外观里没有它们时沿用文件里的，免得在 Theme 页换个配色就把开关冲掉
+// 新装的（还没有外观设置，也没有任何用量记录）：中文界面跟随系统语言。以前装过的不动，没选过的照旧是开
+function initLook() {
+  if ([LOOK_FILE, HISTORY_FILE, COST_FILE].some((f) => fs.existsSync(f))) return;
+  lookCache = { zh: 'auto', at: Date.now() };
+  try { writeFileSafe(LOOK_FILE, JSON.stringify(lookCache)); log(`new install: chinese ui follows the system language (${sysZh() ? 'on' : 'off so far'})`); }
+  catch (e) { log(`write look.json failed: ${e.message}`); }
+}
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
@@ -1509,7 +1530,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.30';
+const PACK_VERSION = '2.0.31';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1779,6 +1800,7 @@ function connect(target) {
       // 页面向注入程序要数据的通道（2026-11-24 加，CLI 调用明细用）：页面调 window.__agyZhAsk(JSON) → 这里收到 Runtime.bindingCalled。
       // 刷新后由 rebindOnLoad 重新挂。加不上时，调用明细的 CLI 部分靠 syncCost 每 30 秒看页面的 S.cliWant 补答
       try { await send('Runtime.addBinding', { name: ASK_BINDING }); } catch {}
+      await readPageLangs(send);
       await apply(sess);
       log(`injected into ${target.id.slice(0, 8)} ${target.url.slice(0, 60)}`);
       await maybeReload(sess, target);
@@ -2142,6 +2164,7 @@ function evalOnce(wsUrl, expression) {
 }
 
 function main() {
+  initLook();
   loadAssets();
   loadRemoteCache();
   setTimeout(() => { backfillHistory().catch((e) => log(`usage backfill failed: ${e.message}`)); }, 15000); // 启动 15 秒后补算一次（每个版本只跑一次）
@@ -2207,7 +2230,7 @@ async function openView(view, day) {
 // 两个开关：存进 look.json，再把页面脚本重新注入一次（已打开的窗口立刻换，刷新后也照这个来）
 function setLookFlag(key, on, what) {
   const l = readLook() || {};
-  if ((l[key] !== 'off') === !!on) return;
+  if ((key === 'zh' ? zhOn() : l[key] !== 'off') === !!on) return; // zh 可能是 auto，要看实际开没开
   saveLook({ ...l, [key]: on ? 'on' : 'off', at: Date.now() });
   log(`${what} ${on ? 'on' : 'off'}`);
   for (const s of sessions.values()) apply(s).catch(() => {});
@@ -2273,7 +2296,7 @@ globalThis.__agyZh = {
     windows: sessions.size, noWindow: noWindowFound(), port: { ...portState, file: PORT_FILE },
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
-    zhOn: zhOn(), barOn: barOn(),
+    zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(),
   }),
   // 插件面板（v2.0.15）：状态栏那边的数、打开每日用量面板、两个开关
   panelData,

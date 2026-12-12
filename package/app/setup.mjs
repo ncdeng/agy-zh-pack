@@ -342,7 +342,7 @@ async function install() {
   let reopen = false;
   if (agyRunning() && !(await debugPortOpen())) {
     say('');
-    say('  Antigravity 正开着，但这次启动时没带调试端口参数（Antigravity 2.33.0 起需要），要重新打开一次才会变成中文。');
+    say('  Antigravity 正开着，但这次启动时没带调试端口参数（Antigravity 2.33.0 起需要），要重新打开一次插件才生效。');
     say('  如果它正在帮你做事，请等它做完再继续。');
     const a = await ask('  直接回车=我来关闭、装完再带参数打开，输入 n=跳过（装完会弹框问你要不要重开）：');
     if (!/^n/i.test(a)) {
@@ -388,12 +388,12 @@ async function install() {
   if (IS_WIN) {
     const sc = shortcuts('add');
     if (!sc) warn('没能给快捷方式加启动参数。请手动给 Antigravity 的快捷方式加上参数 ' + DEBUG_ARG + '。');
-    else if (!sc.found) warn('没找到 Antigravity 的开始菜单或桌面快捷方式。Antigravity 要带参数 ' + DEBUG_ARG + ' 启动，界面才会变成中文。');
+    else if (!sc.found) warn('没找到 Antigravity 的开始菜单或桌面快捷方式。Antigravity 要带参数 ' + DEBUG_ARG + ' 启动，插件才生效。');
     else if (sc.changed === 0) ok(`${sc.found} 个 Antigravity 快捷方式原来就带启动参数 ${DEBUG_ARG}，没有改动`);
     else ok(`已给 ${sc.changed} 个 Antigravity 快捷方式加上启动参数 ${DEBUG_ARG}` + (sc.changed < sc.found ? `（另外 ${sc.found - sc.changed} 个原来就有）` : ''));
   } else if (IS_MAC) {
     say('');
-    say('  macOS 从程序坞或启动台直接打开 Antigravity 时不带调试端口参数，界面会是英文。');
+    say('  macOS 从程序坞或启动台直接打开 Antigravity 时不带调试端口参数，插件不生效。');
     const makeLauncher = await ask(`  直接回车=在 ~/Applications 创建启动器“${MAC_LAUNCHER_NAME}”（推荐，拖到程序坞即可首次直接带参数打开），输入 n=跳过：`);
     if (!/^n/i.test(makeLauncher)) {
       try {
@@ -418,12 +418,13 @@ async function install() {
   say('');
   say('  安装完成！');
   if (running && (await debugPortOpen())) {
-    say('  Antigravity 正开着：几秒内插件会启动，界面变成中文；输入框上方的用量信息在刷新窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）后出现。');
+    say('  Antigravity 正开着：几秒内插件会启动；输入框上方的用量信息在刷新窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）后出现。');
   } else if (running) {
     say('  Antigravity 还开着、没带调试端口参数：插件启动后会弹框问你要不要重开。');
   } else {
-    say('  Antigravity 打开后几秒内会变成中文界面，输入框上方会出现用量信息。');
+    say('  Antigravity 打开后几秒内，输入框上方会出现用量信息。');
   }
+  say('  中文界面：第一次安装时跟随系统语言，系统是中文就自动打开。随时可以在插件面板的“显示 → 中文界面”里开关。');
   say('  插件的面板：Antigravity 右上角的“插件”菜单 → agy-zh（运行状态、在线更新、版本更新）。');
   say('  以后有新版本，在面板里点“更新”就行（装之前校验作者签名），不用再下载安装包。');
   // 用一行命令装的（package/web-install.mjs 运行本程序，安装包放在临时目录、装完就删）：告诉用户卸载用哪一行命令

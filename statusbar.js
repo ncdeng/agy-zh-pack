@@ -1099,18 +1099,25 @@ function agyStatusBar(CFG) {
     for (const [cid, c] of S.convs) if (c.firstSeen > bestAt) { best = cid; bestAt = c.firstSeen; }
     return best ? rootOf(best) : null;
   };
-  // 输入框下方模型按钮当前选中的模型（aria-label 不受汉化影响，如 "Select model, current: Gemini 4 Argon High"）
-  const selectedLabel = () => {
+  // 输入框下方模型按钮当前选中的模型，按可靠程度排：data-model-label（按钮自带的属性，例如 “Gemini 4 Neon Extra High”）、
+  // aria-label（“Select model, current: Gemini 4 Argon High”，去掉到第一个冒号为止的前缀，不认具体文字）、按钮上的字。
+  // 原来只认 aria-label 里的英文 “Select model, current: ”，Antigravity 出了别的界面语言就取不到（2026-12-12 改）
+  const selectedLabels = () => {
     const t = document.querySelector('[data-testid="model-selector-trigger"]');
-    return ((t && t.getAttribute('aria-label')) || '').replace(/^Select model, current:\s*/, '').split(' · ')[0].trim();
+    if (!t) return [];
+    const aria = (t.getAttribute('aria-label') || '').replace(/^[^:：]*[:：]\s*/, '').replace(/[.。]\s.*$/, '');
+    return [...new Set([t.getAttribute('data-model-label') || '', aria, t.textContent || ''].map((s) => s.split(' · ')[0].trim()).filter(Boolean))];
   };
+  const selectedLabel = () => selectedLabels()[0] || '';
   // 按钮上的名字和模型列表里的名字写法不完全一样（2026-11-22 发现）：
   //   普通模型：按钮 “Gemini 4 Neon Extra High”，列表 “Gemini 4 Neon (XHigh)”——推理强度要换成同一种写法再比；
   //   Orchestrator：按钮 “Orchestrator Gemini 4 Neon Extra High”，列表 “Orchestrator (Neon)”——按 Orchestrator + 括号里的家族名找。
   // 以前对不上就返回空，新对话第一次调用结束前，状态栏上没有模型这一项。
-  const normLabel = (s) => String(s).toLowerCase().replace(/extra\s*high/g, 'xhigh').replace(/[()\s]/g, '');
-  const selectedKey = () => {
-    const raw = selectedLabel();
+  // 推理强度也认中文写法：我们的汉化把按钮上的 Extra High 写成“超高”，官方中文界面可能也会翻
+  const normLabel = (s) => String(s).toLowerCase().replace(/extra\s*high|超高|特高|极高/g, 'xhigh').replace(/中等|中/g, 'medium').replace(/高/g, 'high').replace(/低/g, 'low')
+    .replace(/[()（）\s]/g, '');
+  const selectedKey = () => { for (const raw of selectedLabels()) { const k = keyOfLabel(raw); if (k) return k; } return ''; };
+  const keyOfLabel = (raw) => {
     const want = normLabel(raw);
     if (!want) return '';
     for (const [k, v] of S.models) if (normLabel(v.label) === want) return k;
@@ -1121,6 +1128,20 @@ function agyStatusBar(CFG) {
       }
     }
     return '';
+  };
+  // 推理强度没认出来时（写法变了）：至少认出是哪个模型，返回 { key 这个模型任意一档的编号, base 不带强度的名字 }。
+  // 编号只用来挑该显示哪组额度；名字短的会是名字长的开头（Gemini 4 / Gemini 4 Neon），取最长的
+  const selectedFamily = () => {
+    for (const raw of selectedLabels()) {
+      const want = normLabel(raw);
+      let best = null;
+      for (const [k, v] of S.models) {
+        const base = String(v.label).replace(/\s*\([^)]*\)\s*$/, '');
+        if (base && want.startsWith(normLabel(base)) && (!best || base.length > best.base.length)) best = { key: k, base };
+      }
+      if (best) return best;
+    }
+    return null;
   };
   const isRunning = (id) => /RUNNING/.test((S.convs.get(id) || {}).status || '');
 
@@ -4070,10 +4091,11 @@ function agyStatusBar(CFG) {
     const rc = (root && S.convs.get(root)) || null;
     // 还没有模型调用（首页或新对话刚开始）：显示模型按钮当前选中的模型
     const selKey = md ? '' : selectedKey();
+    const selFam = md || selKey ? null : selectedFamily();
     if (rc && rc.ctx) noteCtxMax(md, rc.ctx);
-    const line1 = [modelSeg(md, selKey), ctxSeg(rc && rc.ctx, mu, rc && rc.compactions, root), cacheSeg(mu),
+    const line1 = [modelSeg(md, selKey) || (selFam ? tag('model', seg('model', ICON('model'), [selFam.base], '界面名：' + selectedLabel())) : null), ctxSeg(rc && rc.ctx, mu, rc && rc.compactions, root), cacheSeg(mu),
       ...safeCost(md, root ? treeIds(root) : []), root ? tag('run', runSeg('', !isRunning(root))) : null].filter(Boolean);
-    const line2 = [...callSegs(md), ...quotaPieces(modelKey(md) || selKey)];
+    const line2 = [...callSegs(md), ...quotaPieces(modelKey(md) || selKey || (selFam ? selFam.key : ''))];
     // 还没有模型调用时只有“模型 + 额度”，合成一行
     if (!md && line2.length) line1.push(...line2.splice(0));
     const hiddenN = keepShown(line1) + keepShown(line2);
@@ -4761,7 +4783,7 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     const tc = todayCostCached();
     out.today = { usd: +rec.usd || 0, convs: +rec.convs || 0, calls: (tc.calls || 0) + ((rec.cli && rec.cli.calls) || 0), cliUsd: (rec.cli && rec.cli.usd) || 0 };
     const main = root ? S.agents.get(root) : null;
-    const key = modelKey(main && main.last) || selectedKey();
+    const key = modelKey(main && main.last) || selectedKey() || (selectedFamily() || {}).key;
     const m = S.models.get(key) || {};
     const fam = !m.label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(m.label) ? 'gemini' : '3p';
     out.quota = [];
