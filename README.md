@@ -187,6 +187,7 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 - 每周额度的速度取最近 24 小时（至少有 6 小时的读数），没有就取这周的平均。5h 额度按这 5 小时的平均速度算，过了 30 分钟才开始估。
 - 花费按 API 标准价折算，token 和花费按同样的比例推。悬停可以看钱和 token 两种写法；每周额度的悬停还列出以前 4 个周期各自的 cap。cap 变小，说明额度可能收紧了。
 - 额度按账号算。开了家庭组共享，或别的电脑也在用这个号时，`cap` 偏低、`est` 偏高。
+- 中途换过账号时，`cap` 只用现在这个号在用的时段：这些时段里的花费 ÷ 这些时段里新增的已用比例。新增满 1% 才显示，之前写“上限待算（换过账号）”。今天花费和每日合计仍是这台电脑上所有账号的总和。
 
 ## 费用
 
@@ -231,7 +232,7 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 
 **词典和价格**每 6 小时从本仓库下载一次：先向 `api.github.com` 问 main 分支最新的提交，再按这个提交从 jsDelivr（备用 `raw.githubusercontent.com`）下载 `i18n/zh-CN.json`、`i18n/zh-CN.rules.json`、`data/prices.json`、`data/meta.json`。
 
-- 下载走 Antigravity 自己的网络和代理设置，不带 cookie。
+- 下载走 Antigravity 自己的网络和代理设置，不带 cookie。没有连上的 Antigravity 窗口时，由插件自己下载。
 - 词典只当文字填进界面，价格只当数字用。格式不对、条数少了两成以上、单价超出范围的文件不用。
 - 在线词典覆盖自带词典里的同名条目。
 - 在插件面板 → 更新与启动 →“词典和价格”选“关闭”，就不再联网，也不检查新版本。
@@ -242,6 +243,8 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 2. 下载每个文件，逐个核对 sha256 和大小。
 3. 全部对上以后，把现在的文件备份到数据目录的 `backup/v<版本>/`，再替换。中途出错就用备份恢复。
 4. 插件自动重启（约 2 秒），Antigravity 不用关。
+
+从 v2.0.28 或更早的版本升级，而 Antigravity 已经是 2.40.0 或更新时，面板里查不到新版本。重新运行一次[安装](#安装)里的命令就会装上最新版，用量记录和设置都保留。
 
 签名私钥只在作者电脑上，公钥指纹是 `246b2f1a387df2c5`。GitHub 上的代码被人改了，也装不进来。
 
@@ -287,7 +290,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugin
 | `remote/` | 在线下载的词典和价格表 |
 | `inject.log`、`relaunch.log` | 日志 |
 
-- 不存对话内容。账号只存打码后的邮箱和一个编号（邮箱的哈希）。
+- 不存对话内容。账号只存打码后的邮箱和一个编号（邮箱的哈希）。为了知道什么时候换过账号，会读 agy CLI 日志里的登录记录，邮箱只用来算编号。
 - 插件更新时换的是插件目录，数据目录不动。
 - 读对话库、额度、账号都是只读，不改发给 Google 的内容。
 - 联网只有三处：从 Google Fonts 加载图标字体；在线更新词典和价格；点“更新”时下载新版本。
@@ -324,7 +327,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugin
 
 ## 环境要求
 
-- Antigravity 2.35 起要用 v2.0.12 或更新的版本。测试版本是 2.35.2（Windows 11 和 macOS 真机），每一版测了什么见 [docs/testing.md](docs/testing.md)。
+- Antigravity 2.40 起要用 v2.0.29 或更新的版本，2.35～2.39 要用 v2.0.12 或更新的版本。测试版本是 2.40.0，每一版测了什么见 [docs/testing.md](docs/testing.md)。
 - 插件用 Antigravity 自带的 Node 运行，不用另装 Node.js。
 - 图标字体从 Google Fonts 加载。连不上时，在外观里选 `unicode` 图标。
 

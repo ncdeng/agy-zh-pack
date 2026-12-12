@@ -188,6 +188,7 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 - For the weekly quota, the pace is the last 24 hours (at least 6 hours of readings), or the week's average if there is no such data. For the 5h quota, the pace is the average over this 5-hour window, starting 30 minutes in.
 - Cost uses standard API prices; tokens are projected in the same ratio. The tooltip shows money and tokens, and the cap of each of the last 4 weekly cycles. A smaller cap can mean that the quota got tighter.
 - Quotas belong to the account. With family sharing, or when other computers use the same account, `cap` is too low and `est` is too high.
+- If you switch accounts during a cycle, `cap` uses only the periods when the current account was in use: the cost in these periods ÷ the used share added in these periods. It appears after the account has used 1% more; until then the line says `cap: waiting (account switched)`. Today's cost and the daily totals still include all accounts on this computer.
 
 ## Cost
 
@@ -232,7 +233,7 @@ On the author's computer, 4143 calls from 11-17 to 11-24: with less than 30 seco
 
 **Dictionary and prices** download from this repository every 6 hours. The plugin asks `api.github.com` for the latest commit on main, then downloads `i18n/zh-CN.json`, `i18n/zh-CN.rules.json`, `data/prices.json` and `data/meta.json` at that commit from jsDelivr (fallback: `raw.githubusercontent.com`).
 
-- Downloads use Antigravity's own network and proxy settings, without cookies.
+- Downloads use Antigravity's own network and proxy settings, without cookies. When no Antigravity window is connected, the plugin downloads by itself.
 - Dictionary entries are inserted as text only; prices are used as numbers only. Files with a bad format, 20% fewer entries, or out-of-range prices are not used.
 - Online entries override bundled entries with the same key.
 - Set "词典和价格" (Dictionary and prices) to "关闭" (Off) in the plugin panel to stop all of this, including the new-version check.
@@ -243,6 +244,8 @@ On the author's computer, 4143 calls from 11-17 to 11-24: with less than 30 seco
 2. Download each file and check its sha256 and size.
 3. When everything matches, back up the current files to `backup/v<version>/` in the data folder, then replace them. On an error, restore from the backup.
 4. The plugin restarts by itself (about 2 seconds). Antigravity stays open.
+
+With v2.0.28 or earlier on Antigravity 2.40.0 or later, the panel cannot find new versions. Run the command in [Install](#install) again to get the latest version; your usage records and settings are kept.
 
 The signing key exists only on the author's computer. The public key fingerprint is `246b2f1a387df2c5`. Changed code on GitHub cannot be installed without the signature.
 
@@ -288,7 +291,7 @@ Files in the data folder:
 | `remote/` | Downloaded dictionary and prices |
 | `inject.log`, `relaunch.log` | Logs |
 
-- No conversation content is stored. For the account, only the masked email and an ID (a hash of the email) are stored.
+- No conversation content is stored. For the account, only the masked email and an ID (a hash of the email) are stored. To know when you switched accounts, the plugin reads the sign-in lines in the agy CLI logs; the email is used only to compute the ID.
 - Updates replace the plugin folder; the data folder stays.
 - Conversation databases, quotas and the account are read only. Nothing sent to Google is changed.
 - Network access has three uses only: the icon font from Google Fonts; online dictionary and prices; downloading a new version when you click "更新".
@@ -325,7 +328,7 @@ If you installed from the zip, you can also run `一键卸载` in the extracted 
 
 ## Requirements
 
-- From Antigravity 2.35, use v2.0.12 or later. Tested with Antigravity 2.35.2 on real Windows 11 and macOS machines; see [docs/testing.en.md](docs/testing.en.md) for what each version was tested on.
+- From Antigravity 2.40, use v2.0.29 or later; for 2.35 to 2.39, use v2.0.12 or later. Tested with Antigravity 2.40.0; see [docs/testing.en.md](docs/testing.en.md) for what each version was tested on.
 - The plugin runs on the Node bundled with Antigravity. No separate Node.js is needed.
 - The icon font loads from Google Fonts. If it cannot load, choose `unicode` icons in the look settings.
 

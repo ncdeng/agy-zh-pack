@@ -159,6 +159,17 @@ test('Antigravity 2.38.0 的新文字：储备重置、API 密钥（被链接拆
   ]);
 });
 
+test('Antigravity 2.40.0 的新文字：推迟对话、引导式模型选择、按量付费；克隆来源和 Cookie 提示按规则翻', () => {
+  const { out } = run([
+    'Snooze conversation', 'In 3 hours', 'Waking in 1 hour.', 'Until Mon 9:00 AM.', 'Guided model selection', 'Pay-as-you-go usage is not enabled',
+    'Clone from This Computer', 'Clone from build-server', 'No cookies found for example.com in Chrome.', 'No cookies found for the selected sites in Chrome.',
+  ]);
+  assert.deepEqual(out, [
+    '推迟对话', '3 小时后', '1 小时后恢复。', '推迟到周一 9:00。', '引导式模型选择', '未启用按量付费',
+    '从这台电脑克隆', '从 build-server 克隆', 'Chrome 里没有找到 example.com 的 Cookie。', 'Chrome 里没有找到所选网站的 Cookie。',
+  ]);
+});
+
 test('按句翻译：每句都翻得出来才用，有一句翻不出来整段保持英文', () => {
   const { out } = run([
     'Use Hydrogen for better quality with lower quota usage. Leaving on Dec 15.',

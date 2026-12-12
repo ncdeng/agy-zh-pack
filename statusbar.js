@@ -251,7 +251,13 @@ function agyStatusBar(CFG) {
     }
     if (method === 'GetUserStatus') {
       const a = acctOf(j && j.userStatus);
-      if (a && (!S.account || S.account.key !== a.key || S.account.t !== a.t)) { S.account = a; S.render(); }
+      if (a && (!S.account || S.account.key !== a.key || S.account.t !== a.t)) {
+        // 换了账号（2026-12-12）：手里的额度是上一个账号的，丢掉重查，免得记到新账号名下
+        const swapped = S.account && S.account.key !== a.key;
+        S.account = a;
+        if (swapped) { S.quota = null; if (typeof S.fetchQuota === 'function') setTimeout(() => S.fetchQuota(), 500); }
+        S.render();
+      }
       const cfgs = j && j.userStatus && j.userStatus.cascadeModelConfigData && j.userStatus.cascadeModelConfigData.clientModelConfigs;
       if (!Array.isArray(cfgs)) return;
       for (const c of cfgs) {
@@ -1474,6 +1480,7 @@ function agyStatusBar(CFG) {
       if (est) lines.push((est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') + '（' + est.basis + (est.rough ? '，很粗' : '') + '）');
       if (cap && cap.usd > 0) lines.push('花了 ' + fmtUsd(cap.usd) + (cap.cap ? ' · 用满 ≈ ' + fmtUsd(cap.cap) + (cap.rough ? '（很粗）' : '') : '') +
         (cap.exact === false ? '（还在统计）' : ''));
+      if (cap && cap.mix) lines.push(cap.mix);
       if (est && weekly) lines.push(SHARE_NOTE);
       if (S.account) lines.push('账号 ' + S.account.m + (S.account.t ? '（' + S.account.t + '）' : ''));
       const tip = lines.join('\n');
@@ -2183,7 +2190,8 @@ function agyStatusBar(CFG) {
     S.cliAskAt[nm] = Date.now();
     try { if (typeof window.__agyZhAsk === 'function') window.__agyZhAsk(JSON.stringify({ t: 'cli-calls', day: nm })); } catch (e) {}
   };
-  const callsPart = (grp, nm, from, to) => {
+  // off（2026-12-12）：agy CLI 登录着别的账号的时段 [[从, 到（null = 到现在）], …]，这些时段里 CLI 的调用不算
+  const callsPart = (grp, nm, from, to, off) => {
     const k = grp + '|' + nm + '|' + from + '|' + to;
     const c = S.capPart[k] || (S.capPart[k] = { at: 0, busy: false, desk: null, retry: false });
     const ttl = nm === dayName() ? 120000 : 3600e3;
@@ -2216,7 +2224,7 @@ function agyStatusBar(CFG) {
     const wait = cliPending(nm);
     if (wait) askCliDay(nm);
     for (const r of cliRows(nm)) {
-      if (!inRange(r.at, from, to)) continue;
+      if (!inRange(r.at, from, to) || (off && off.some(([a, b]) => r.at >= a && (b === null || r.at < b)))) continue;
       const cc = callCost(r.usage, r.resp, r.at);
       if (!cc || modelGroup(cc.pr ? cc.pr.name : 'Other') !== grp) continue;
       usd += cc.usd || 0;
@@ -2227,7 +2235,8 @@ function agyStatusBar(CFG) {
   // 一段时间（start～end，end 可以是 Infinity = 到现在）里某一组模型的花费和 token：整天都在里面的按那天的合计，
   // 只有一部分在里面的那天按每次调用的时间（callsPart）。exact = false：数字还会变——有的天还没按调用时间算好、暂时按整天算的，
   // 或者 agy CLI 的数据还没到齐（2026-12-07 加：注入程序还没扫完 CLI 的库，历史里最近几天的 CLI 用量可能是旧的；或者 callsPart 的 wait）
-  const cycleCost = (grp, start, end) => {
+  // off：见 callsPart。一整天 CLI 都登录着别的账号时，从那天的合计里减掉 CLI 的
+  const cycleCost = (grp, start, end, off) => {
     let usd = 0, tok = 0, exact = !(S.history && S.history.cliReady === false), failed = 0;
     const d = new Date(start);
     d.setHours(12, 0, 0, 0);
@@ -2236,14 +2245,21 @@ function agyStatusBar(CFG) {
       const nm = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
       const d0 = new Date(nm + 'T00:00:00').getTime(), d1 = new Date(nm + 'T00:00:00').setDate(new Date(nm + 'T00:00:00').getDate() + 1);
       if (d0 >= end) break;
-      const whole = () => {
-        for (const [name, m] of Object.entries(((dayRecord(nm) || {}).models) || {})) {
-          if (modelGroup(name) === grp) { usd += +m[0] || 0; tok += (+m[2] || 0) + (+m[3] || 0) + (+m[4] || 0) + (+m[5] || 0); }
+      const add = (models, k) => {
+        for (const [name, m] of Object.entries(models || {})) {
+          if (modelGroup(name) === grp) { usd += k * (+m[0] || 0); tok += k * ((+m[2] || 0) + (+m[3] || 0) + (+m[4] || 0) + (+m[5] || 0)); }
         }
       };
-      if (start <= d0 && end >= d1) whole();
+      const offAll = !!off && off.some(([a, b]) => a <= d0 && (b === null || b >= d1));
+      const offPart = !offAll && !!off && off.some(([a, b]) => a < d1 && (b === null || b > d0));
+      const whole = () => {
+        const r = dayRecord(nm) || {};
+        add(r.models, 1);
+        if (offAll && r.cli) add(r.cli.models, -1);
+      };
+      if (start <= d0 && end >= d1 && !offPart) whole();
       else {
-        const p = callsPart(grp, nm, Math.max(start, d0), end >= d1 ? Infinity : end);
+        const p = callsPart(grp, nm, Math.max(start, d0), end >= d1 ? Infinity : end, off);
         if (p) { usd += p.usd; tok += p.tok; failed += p.failed; if (p.wait) exact = false; } else { exact = false; whole(); }
       }
       if (nm === today) break;
@@ -2257,23 +2273,53 @@ function agyStatusBar(CFG) {
     return [S.history, S.historyAll].flatMap((h) => (h && Array.isArray(h.cycles) ? h.cycles : []))
       .filter((e) => e && e.id === bucketId && e.end > e.start && !seen.has(e.start) && seen.add(e.start)).sort((a, b) => b.start - a.start);
   };
+  // ---------- 换过账号的周期（2026-12-12，见 lib/accounts.mjs） ----------
+  // 注入程序给出这个账号在用的时段（S.history.mix：{ 桶 ID: { reset, spans: [[从, 到, 开始时已用, 结束时已用], …], off } }，到 = null 是到现在）。
+  // 没换过账号的桶不在里面，返回 null，照原来的算。历史还是上一个账号的（刚换，最多 30 秒）时先当成没有时段，不推 cap
+  const mixOf = (id, reset) => {
+    const h = S.history;
+    if (!h) return null;
+    if (S.account && h.acct && h.acct.key && h.acct.key !== S.account.key) return { spans: [], off: [] };
+    const m = h.mix && h.mix[id];
+    return m && Math.abs(m.reset - reset) < 3600e3 ? m : null;
+  };
+  // 这些时段里的花费和增加的已用比例
+  const mixCost = (grp, m, used) => {
+    const r = { usd: 0, tok: 0, exact: true, failed: 0, used: 0 };
+    for (const [a, b, u0, u1] of m.spans) {
+      const c = cycleCost(grp, a, b === null ? Infinity : b, m.off && m.off.length ? m.off : undefined);
+      r.usd += c.usd; r.tok += c.tok; r.failed += c.failed;
+      if (!c.exact) r.exact = false;
+      r.used += Math.max(0, (u1 === null ? used : u1) - u0);
+    }
+    return r;
+  };
+  // 悬停里的说明：从什么时候起算、这段时间已用涨了多少
+  const mixTx = (m, used) => (!m.spans.length ? '刚换账号，这个号的花费还没开始统计'
+    : '换过账号：只算这个号' + (m.spans.length > 1 ? '在用的 ' + m.spans.length + ' 段时间' : m.spans[0][2] > 0 ? ' ' + mdhm(m.spans[0][0]) + ' 起的' : '的') + '，已用 +' + pctTx(used) +
+      (used < 0.01 ? '，满 1% 再推上限' : ''));
+  // 推 cap：没换过账号时 = 花费 ÷ 已用；换过时 = 时段里的花费 ÷ 时段里增加的已用（花费没按调用时间算好以前不推，差得太远）
+  const capFrom = (c, used, mix) => {
+    const ok = used >= 0.01 && c.usd > 0 && (!mix || c.exact);
+    const r = { usd: c.usd, tok: c.tok, failed: c.failed, cap: ok ? c.usd / used : 0, capTok: ok ? c.tok / used : 0, rough: used < 0.05 };
+    return mix ? Object.assign(r, { mix: mixTx(mix, used), mixUsed: used }) : r;
+  };
   // 整周额度（cap，11-22 用户要的“预计周限额”）：这个周期开始到现在，这一组模型的花费和 token ÷ 已用比例，推出用满 100% 大约多少钱。
   // 每日面板底部、悬停和插件面板的额度格子共用（v2.0.17 抽出来）。没用过的桶返回 null；已用不到 1% 或没花钱时 cap = 0（不推）；
   // 不到 5% 标 rough。钱按 API 标准价折算；额度按模型和 token 种类怎么折算 Google 没公布，这里按同比例推，只是参考
   const weekCap = (grp, wb) => {
     if (!wb || !(wb.used > 0) || !(wb.reset > 0)) return null;
-    const c = cycleCost(grp, wb.reset - WEEK_MS, Infinity);
-    const ok = wb.used >= 0.01 && c.usd > 0;
-    return { usd: c.usd, tok: c.tok, exact: c.exact, failed: c.failed, cap: ok ? c.usd / wb.used : 0, capTok: ok ? c.tok / wb.used : 0, rough: wb.used < 0.05 };
+    const m = mixOf(grp + '-weekly', wb.reset);
+    const c = m ? mixCost(grp, m, wb.used) : cycleCost(grp, wb.reset - WEEK_MS, Infinity);
+    return Object.assign(capFrom(c, m ? c.used : wb.used, m), { exact: c.exact });
   };
   // 5 小时额度大约值多少钱（v2.0.18，用户要的“5h 的预估额度”）：这 5 小时（重置时间往前 5 小时到现在）这一组模型的花费 ÷ 已用比例。
   // 要按每次调用的时间算好才给：cycleCost 在那天的调用还没取到时会先按整天算，5 小时用整天的花费会错得离谱。已用不到 1% 不推，不到 5% 标 rough
   const cap5 = (grp, used, reset) => {
     if (!(used > 0) || !(reset > Date.now())) return null;
-    const c = cycleCost(grp, reset - 5 * 3600e3, Infinity);
-    if (!c.exact) return null;
-    const ok = used >= 0.01 && c.usd > 0;
-    return { usd: c.usd, tok: c.tok, failed: c.failed, cap: ok ? c.usd / used : 0, capTok: ok ? c.tok / used : 0, rough: used < 0.05 };
+    const m = mixOf(grp + '-5h', reset);
+    const c = m ? mixCost(grp, m, used) : cycleCost(grp, reset - 5 * 3600e3, Infinity);
+    return c.exact ? capFrom(c, m ? c.used : used, m) : null;
   };
   // 离某个时刻还有多久（悬停里用）：不到 1 小时写分钟，不到 2 天写小时，再长写天
   const leftTx = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60e3)) + ' 分钟' : ms < 48 * 3600e3 ? Math.round(ms / 3600e3) + ' 小时' : Math.round(ms / 86400e3) + ' 天');
@@ -2642,8 +2688,9 @@ function agyStatusBar(CFG) {
     const usedPct = (f) => (f > 0 && f < 0.005 ? '<1%' : Math.round(f * 100) + '%'); // 刚开始用（不到 0.5%）写 <1%，不写 0%
     // 花了多少、用满大约多少（v2.0.18 悬停精简：一行一件事，钱和 token 写在同一行）
     const capLines = (c, used) => (c && c.usd > 0 ? '\n花了 ' + fmtUsd(c.usd) + ' · ' + fmtTok(c.tok) + ' token' +
-      (c.cap ? '\n用满 ≈ ' + fmtUsd(c.cap) + ' · ' + fmtTok(c.capTok) + ' token' + (c.rough ? '（才用 ' + pctTx(used) + '，很粗）' : '') : '') +
-      (c.exact === false ? '\n还在统计：刚启动，或 agy CLI 的数据还没到齐，数字还会变' : '') : '');
+      (c.cap ? '\n用满 ≈ ' + fmtUsd(c.cap) + ' · ' + fmtTok(c.capTok) + ' token' + (c.rough ? '（才用 ' + pctTx(c.mix ? c.mixUsed : used) + '，很粗）' : '') : '') +
+      (c.exact === false ? '\n还在统计：刚启动，或 agy CLI 的数据还没到齐，数字还会变' : '') : '') + (c && c.mix ? '\n' + c.mix : '');
+    const capWait = (c) => (c && c.mix && !c.cap ? zs('cap: waiting (account switched)', '上限待算（换过账号）') : ''); // 换过账号、还推不出 cap：说一声，免得以为坏了
     for (const [grp, label] of GROUPS) {
       // 5h 额度一行（v2.0.18，用户要的“5h 的预估额度”）：用过才写；预估按这 5h 的平均速度（est5h），限额 = 这 5h 的花费 ÷ 已用（cap5）
       const hb = h5Bucket(grp);
@@ -2652,6 +2699,7 @@ function agyStatusBar(CFG) {
         const c5 = cap5(grp, hb.used, hb.reset);
         const p5 = [label + ' 5h', usedPct(hb.used) + (e5 ? zs(' → est ', ' → 预计 ') + projTx(e5) : zs(' used', ' 已用')), zs('resets ', '重置 ') + fmtWhen(hb.reset)];
         if (c5 && c5.cap) p5.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(c5.cap) + (c5.rough ? zs(' (rough)', '（很粗）') : ''));
+        else if (capWait(c5)) p5.push(capWait(c5));
         let t5 = label + ' 5h 额度\n已用 ' + pctTx(hb.used) + ' · ' + hmOf(hb.reset) + ' 重置 · 还有 ' + leftTx(hb.reset - Date.now());
         if (e5) t5 += '\n' + (e5.fullAt ? '≈' + hmOf(e5.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(e5.proj, 9.99) * 100) + '%') + '（' + e5.basis + '）';
         t5 += capLines(c5, hb.used);
@@ -2672,6 +2720,7 @@ function agyStatusBar(CFG) {
         parts.push(zs('resets ', '重置 ') + fmtWhen(wb.reset));
         if (cap && cap.cap) parts.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(cap.cap) + (cap.rough ? zs(' (rough)', '（很粗）') : '') +
           (cap.exact === false ? zs(' (counting…)', '（统计中）') : ''));
+        else if (capWait(cap)) parts.push(capWait(cap));
         if (er) parts[parts.length - 1] += ' ' + RESET_MARK;
         tip += '\n已用 ' + pctTx(wb.used) + ' · ' + mdhm(wb.reset) + ' 重置 · 还有 ' + leftTx(wb.reset - Date.now());
         if (est) tip += '\n' + (est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') +
@@ -2679,7 +2728,7 @@ function agyStatusBar(CFG) {
         // 花费：周期开始那天按每次调用的时间只算周期开始以后的（cycleCost / callsPart，后台取好之前先按整天算）
         // token（11-27 用户要的）：输入 + 缓存读 + 缓存写 + 输出，和 cap 同比例推
         tip += capLines(cap, wb.used);
-        if (cap && cap.cap && cap.usd > 0) tip += '\n还剩 ≈ ' + fmtUsd(Math.max(0, cap.cap - cap.usd)) + ' · ' + fmtTok(Math.max(0, cap.capTok - cap.tok)) + ' token';
+        if (cap && cap.cap && cap.usd > 0) tip += '\n还剩 ≈ ' + fmtUsd(cap.cap * (1 - wb.used)) + ' · ' + fmtTok(cap.capTok * (1 - wb.used)) + ' token';
         if (cap && cap.failed) tip += '\n首日 ' + cap.failed + ' 个对话没取到，可能少算';
         if (er) tip += '\n' + RESET_MARK + ' ' + mdhm(er.at) + ' 提前重置（之前用了 ' + pctTx(+er.from || 0) + '）';
       } else {
@@ -2692,10 +2741,11 @@ function agyStatusBar(CFG) {
       if (pcs.length) {
         const md = (ms) => { const x = new Date(ms); return (x.getMonth() + 1) + '-' + x.getDate(); };
         const rows = pcs.map((e) => {
-          const c = cycleCost(grp, e.start, e.end);
-          const capOk = e.used >= 0.01 && c.usd > 0;
-          return [md(e.start) + ' → ' + md(e.end), pctTx(e.used), fmtUsd(c.usd), fmtTok(c.tok), capOk ? fmtUsd(c.usd / e.used) : '—',
-            (e.early ? ' ' + RESET_MARK : '') + (capOk && e.used < 0.05 ? ' 很粗' : '') + (c.exact ? '' : ' 统计中')];
+          const c = e.mix ? mixCost(grp, e.mix, e.used) : cycleCost(grp, e.start, e.end);
+          const used = e.mix ? c.used : e.used; // 那个周期里换过账号：只算这个号在用的时段
+          const capOk = used >= 0.01 && c.usd > 0;
+          return [md(e.start) + ' → ' + md(e.end), pctTx(e.used), fmtUsd(c.usd), fmtTok(c.tok), capOk ? fmtUsd(c.usd / used) : '—',
+            (e.early ? ' ' + RESET_MARK : '') + (e.mix ? ' 换过账号' : '') + (capOk && used < 0.05 ? ' 很粗' : '') + (c.exact ? '' : ' 统计中')];
         });
         const w = [0, 1, 2, 3, 4].map((i) => Math.max(...rows.map((r) => r[i].length)));
         tip += '\n\n以前的周期（用了 · 花了 · token · cap）：' +
@@ -4695,11 +4745,11 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
           if (e) est = { proj: e.proj, fullAt: e.fullAt, rough: !!e.rough, basis: e.basis };
           const c = weekCap(fam, { used, reset });
           // pending（2026-12-07）：数字还会变（刚启动、agy CLI 的数据还没到齐，见 cycleCost 的 exact），插件面板上标“统计中”
-          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false };
+          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false, mix: c.mix || '' };
         } else {
           est = est5h(used, reset, span);
           const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
-          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough };
+          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, mix: c.mix || '' };
         }
         out.quota.push({ group: (GROUPS.find(([p]) => p === fam) || [, ''])[1], weekly, used,
           reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost });

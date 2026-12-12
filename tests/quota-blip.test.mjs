@@ -116,7 +116,7 @@ test('撤销只动同一个周期的记录：别的周期的事件和周期记�
 
 // inject.mjs 的 dropBlipSamples：删掉误报期间的 0% 采样，别的周期、别的桶、有用量的读数都不动
 test('dropBlipSamples：只删兜底周期里已用几乎是 0 的读数', () => {
-  const code = cutInject('function dropBlipSamples(', '// ---------- 每周额度预估');
+  const code = cutInject('function dropBlipSamples(', '// ---------- 换过账号时');
   const env = { sm: null, logs: [], written: 0 };
   const UNREAD = Symbol('unread');
   const { dropBlipSamples } = new Function('readSamples', 'UNREAD', 'BLIP_USE', 'samePeriod', 'log', 'writeFileSafe', 'SAMPLES_FILE',

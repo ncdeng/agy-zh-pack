@@ -77,8 +77,8 @@ test('saveLook：自定义颜色只收 #rrggbb；页面交来的外观里没有 
 
 test('cap5：这 5h 的花费 ÷ 已用；按每次调用的时间算好才给；已用不到 1% 不推，不到 5% 标粗估', () => {
   const now = Date.now();
-  const mk = (c) => new Function('cycleCost', cut('statusbar.js', '  const cap5 = ', '  // 离某个时刻还有多久') + '\nreturn cap5;')(
-    (grp, from, to) => { mk.args = [grp, from, to]; return c; });
+  const mk = (c) => new Function('S', 'cycleCost', cut('statusbar.js', '  const mixOf = ', '  // 离某个时刻还有多久') + '\nreturn cap5;')(
+    {}, (grp, from, to) => { mk.args = [grp, from, to]; return c; });
   const cap5 = mk({ usd: 17, tok: 48e6, exact: true, failed: 0 });
   const r = cap5('gemini', 0.1, now + 2 * H);
   assert.deepEqual(r, { usd: 17, tok: 48e6, failed: 0, cap: 170, capTok: 480e6, rough: false });

@@ -77,7 +77,11 @@ async function targets() {
   try { port = fs.readFileSync(PORT_FILE, 'utf8').split(/\r?\n/)[0].trim(); } catch { throw Error('读不到 ' + PORT_FILE + '：Antigravity 没开，或者没带 --remote-debugging-port=0 启动'); }
   return (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
 }
-const isMain = (t) => t.type === 'page' && /^https:\/\/127\.0\.0\.1:\d+\//.test(t.url);
+// 主窗口：2.39 及以前是 https，2.40.0 起是 http（端口要是后台的，见 inject.mjs 的 isMainWindow）
+const isMain = (t) => {
+  const m = t.type === 'page' && /^(https?):\/\/127\.0\.0\.1:(\d+)\//.exec(t.url);
+  return !!m && (m[1] === 'https' || fs.existsSync(path.join(os.homedir(), '.gemini', 'antigravity', 'daemon', `hub_${m[2]}.json`)));
+};
 const isPluginPanel = (t) => t.type === 'iframe' && t.url.startsWith('plugin://agy-zh-pack');
 const isSwarm = (t) => t.type === 'iframe' && t.url.startsWith('plugin://swarm');
 async function connect(pred, what) {

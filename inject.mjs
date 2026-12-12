@@ -39,6 +39,7 @@ import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chooseSource } from './lib/remote-source.mjs';
 import { r4, samePeriod, noteQuota, recordReset, replayFromSamples, BLIP_USE } from './lib/quota.mjs';
+import { parseLogins, accountSpans } from './lib/accounts.mjs';
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -54,7 +55,7 @@ const DEFAULT_PORT_FILE = IS_WIN
     ? path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort')
     : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Antigravity', 'DevToolsActivePort');
 const PORT_FILE = process.env.AGY_PORT_FILE || process.env.AGY_BROWSER_ACTIVE_PORT_FILE || DEFAULT_PORT_FILE;
-const URL_PREFIX = process.env.AGY_URL_PREFIX || 'https://127.0.0.1:';
+const URL_PREFIX = process.env.AGY_URL_PREFIX || ''; // 只给测试用；平时按 isMainWindow 认
 const PIPE_UID = typeof process.getuid === 'function' ? process.getuid() : 'user';
 const PIPE = IS_WIN
   ? '\\\\.\\pipe\\agy-claude-style' + (process.env.AGY_PORT_FILE ? '-test' : '')
@@ -495,7 +496,7 @@ function clearMissing() {
 //   v3（2026-11-22，v1.6）：额度按账号分开记在 qa：{ 账号键: { 桶 ID: 额度记录 } }；账号键是邮箱的哈希（不存邮箱原文），
 //   accts：{ 账号键: { m 打码的邮箱, t 套餐名, first / last 第一次 / 最近一次见到的日子 } }，cur：最近一次见到的账号。
 //   quota 留着 v3 以前的记录（不知道是哪个账号的）；第一次见到某个账号时，重置时间对得上的旧记录归给它（见 adoptLegacy）。
-//   钱和 token 不分账号（是这台电脑上的花费）。
+//   钱和 token 不分账号（是这台电脑上的花费）。推 cap 时按账号在用的时段取（2026-12-12，见 lib/accounts.mjs 和 accountMix）。
 //   models：{ 价目名: [美元, 调用数, 输入, 缓存读, 缓存写, 输出] }，由当天账本的 det 合计而来；
 //   qa 里每个桶的额度记录见 lib/quota.mjs 开头（u = 当天用掉的，按周期分段算净变化）。
 //   resets（2026-11-24 加）：谷歌提前重置每周额度的事件，[{ k 账号键, id 桶 ID, n 组名, w, at, after, from, was, flips }]，见 lib/quota.mjs 的 noteResetEvent。
@@ -545,6 +546,10 @@ function noteReset(h, key, b, at, ev) {
     return true;
   }
   const e = r.event, c = r.cycle;
+  if (c) { // 这个周期里换过账号：把这个账号在用的时段一起记下（采样只留 8 天，以后就算不出来了）
+    const m = cycleMix(h, key, b.id, c.start, c.end, c.start + 7 * 86400e3);
+    if (m) { for (const s of m.spans) if (s[1] === null) { s[1] = c.end; s[3] = c.used; } c.mix = m; }
+  }
   if (e) log(`quota reset early: ${b.id} at ${t(e.at)} (last seen old period ${t(e.after)}), was ${(e.from * 100).toFixed(2)}% used, planned reset ${t(e.was)}`);
   if (c) log(`limit period ended: ${b.id} ${new Date(c.start).toISOString()} .. ${new Date(c.end).toISOString()}, ${(c.used * 100).toFixed(2)}% used${c.early ? " (early reset)" : ""}`);
   const cut = Date.now() - HISTORY_KEEP_DAYS * 86400e3;
@@ -748,13 +753,14 @@ function recentHistory(n = HISTORY_PUSH_DAYS) {
   const cycles = h.cur ? (h.cycles || []).filter((e) => e.k === h.cur && e.end >= from).map(({ k, ...e }) => e) : [];
   // cliReady（2026-12-07）：这个进程扫完 CLI 的库没有。没扫完时 days 里最近几天的 CLI 用量可能是旧的（Antigravity 关着时 CLI 用掉的还没算进来）
   return { at: Date.now(), days, resets, cycles, acct: h.cur && h.accts ? { ...h.accts[h.cur], key: h.cur } : null, est: h.cur ? weeklyEstimate(h.cur) : null,
-    cliReady: cliFirstDone };
+    mix: h.cur ? accountMix(h, h.cur) : null, cliReady: cliFirstDone };
 }
 
 // ---------- 细粒度额度读数（2026-11-22 加，v1.6） ----------
 // quota-samples.json：{ v: 1, a: { 账号键: [[时间毫秒, 桶 ID, 已用比例, 重置时间毫秒], …] } }，每个账号留最近 8 天。
 // 页面大约每 3 分钟查一次额度，每查到一次（时间戳变了）记一笔，只记每周额度。用来算最近 24 小时的用量速度（预估用）。
 // 每天的历史只有“当天用掉多少”，看不出一天里什么时候用的，所以另记这个。
+// f（2026-12-12 加）：{ 账号键: 同样的格式 }，5 小时额度的读数，只留 6 小时；换过账号时推 5 小时的 cap 要用（见 accountMix）。
 const SAMPLES_FILE = path.join(DATA, 'quota-samples.json');
 const SAMPLES_KEEP_MS = 8 * 86400e3;
 let samples = null;
@@ -775,6 +781,13 @@ function noteSamples(key, buckets, at) {
   for (const b of buckets) if (b.w === 'weekly') list.push([at, b.id, r4(b.used), b.reset]);
   const cut = Date.now() - SAMPLES_KEEP_MS;
   while (list.length && list[0][0] < cut) list.shift();
+  if (!isObj(sm.f)) sm.f = {};
+  const five = sm.f[key] || (sm.f[key] = []);
+  for (const b of buckets) if (b.w !== 'weekly' && b.reset > 0) five.push([at, b.id, r4(b.used), b.reset]);
+  for (const k of Object.keys(sm.f)) {
+    sm.f[k] = sm.f[k].filter((x) => x[0] >= Date.now() - 6 * 3600e3);
+    if (!sm.f[k].length) delete sm.f[k];
+  }
   try { writeFileSafe(SAMPLES_FILE, JSON.stringify(sm)); } catch (e) { log(`write quota-samples.json failed: ${e.message}`); }
 }
 
@@ -790,6 +803,64 @@ function dropBlipSamples(key, id, was) {
   sm.a[key] = keep;
   log(`quota samples: ${n} reading(s) from the glitch removed`);
   try { writeFileSafe(SAMPLES_FILE, JSON.stringify(sm)); } catch (e) { log(`write quota-samples.json failed: ${e.message}`); }
+}
+
+// ---------- 换过账号时，哪些时段的花费算现在这个账号的（2026-12-12，见 lib/accounts.mjs） ----------
+// agy CLI 的登录记录：从 ~/.gemini/antigravity-cli/log/cli-*.log 里找（和桌面版共用登录，换号常常是在 CLI 里换的）。
+// 只看最近 8 天改过的日志；日志会一直变长，每次只读新增的部分（往回多读 1 KB，免得正好断在一行中间）。30 秒最多看一次。
+const CLI_LOG_DIR = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'log');
+const cliLogSeen = new Map(); // 文件名 → { size 已读到的大小, l: [[时间, 账号键], …] }
+let cliLoginsAt = 0;
+let cliLoginList = [];
+function cliLogins() {
+  if (Date.now() - cliLoginsAt < 30e3) return cliLoginList;
+  cliLoginsAt = Date.now();
+  let names;
+  try { names = fs.readdirSync(CLI_LOG_DIR).filter((n) => /^cli-[\w-]+\.log$/.test(n)); } catch { return cliLoginList; } // 没装 CLI
+  for (const n of [...cliLogSeen.keys()]) if (!names.includes(n)) cliLogSeen.delete(n);
+  for (const n of names) {
+    const file = path.join(CLI_LOG_DIR, n);
+    try {
+      const st = fs.statSync(file);
+      if (Date.now() - st.mtimeMs > SAMPLES_KEEP_MS) continue;
+      const c = cliLogSeen.get(n) || { size: 0, l: [] };
+      if (st.size === c.size) continue;
+      if (st.size < c.size) { c.size = 0; c.l = []; }
+      const from = Math.max(0, c.size - 1024);
+      const buf = Buffer.alloc(Math.min(st.size - from, 32 * 1024 * 1024));
+      const fd = fs.openSync(file, 'r');
+      let got;
+      try { got = fs.readSync(fd, buf, 0, buf.length, from); } finally { fs.closeSync(fd); }
+      for (const x of parseLogins(buf.toString('utf8', 0, got), st.mtimeMs)) if (!c.l.some((y) => y[0] === x[0] && y[1] === x[1])) c.l.push(x);
+      c.size = from + got;
+      cliLogSeen.set(n, c);
+    } catch {} // 读不到就下次再看
+  }
+  cliLoginList = [...cliLogSeen.values()].flatMap((c) => c.l).sort((a, b) => a[0] - b[0]);
+  return cliLoginList;
+}
+// 一个周期：null = 只见过这一个账号
+function cycleMix(h, key, id, start, end, reset) {
+  const sm = readSamples();
+  const pick = (o) => ((isObj(o) && o[key]) || []).filter((x) => x[1] === id).map((x) => [x[0], x[2], x[3]]);
+  const others = Object.entries(sm.a).filter(([k]) => k !== key).flatMap(([, l]) => l.map((x) => x[0]));
+  const dayOther = Object.keys(h.days).some((d) => dayMs(d) >= start && dayMs(d) + 86400e3 <= end
+    && isObj(h.days[d].qa) && Object.keys(h.days[d].qa).some((k) => k !== key));
+  return accountSpans({ mine: [...pick(sm.a), ...pick(sm.f)], others, logins: cliLogins(), key, start, end, reset, dayOther });
+}
+// 现在这个账号的每个桶：{ 桶 ID: { reset, spans, off } }，没换过账号的桶不列；都没换过返回 null
+function accountMix(h, key) {
+  const now = Date.now();
+  const sm = readSamples();
+  const last = {};
+  for (const [l, span] of [[sm.a[key], 7 * 86400e3], [isObj(sm.f) && sm.f[key], 5 * 3600e3]]) for (const x of l || []) last[x[1]] = [x[3], span];
+  const out = {};
+  for (const [id, [reset, span]] of Object.entries(last)) {
+    if (!(reset > now)) continue;
+    const m = cycleMix(h, key, id, reset - span, now, reset);
+    if (m) out[id] = { reset, ...m };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // ---------- 每周额度预估（2026-11-22 加，v1.6） ----------
@@ -1437,7 +1508,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.28';
+const PACK_VERSION = '2.0.29';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1588,9 +1659,18 @@ async function pageFetch(sess, url) {
   if (o.s !== 200 || typeof o.text !== 'string') throw Error(o.e || `HTTP ${o.s}`);
   return o.text;
 }
+// 没有连上的窗口时用 Node 直接下载（会用 HTTP(S)_PROXY），大小上限和 pageFetch 一样
+async function nodeFetch(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw Error(`HTTP ${r.status}`);
+  const text = await r.text();
+  if (text.length > 5 * 1024 * 1024) throw Error('too large');
+  return text;
+}
 async function checkRemote() {
   const sess = [...sessions.values()].find((s) => s.ws && s.ws.readyState === 1 && s.scriptId);
-  if (remoteBusy || !sess) return;
+  if (remoteBusy || (!sess && sessions.size)) return; // 窗口正在连，下一轮再查
+  const getText = (u) => (sess ? pageFetch(sess, u) : nodeFetch(u));
   remoteBusy = true;
   const st = remote.state;
   st.at = Date.now();
@@ -1600,13 +1680,13 @@ async function checkRemote() {
     // 以前“上次能用的镜像排最前”，会一直粘在缓存过时的镜像上（11-23 实测 gcore 给了好几个小时的旧词典和旧版本号）
     const src = await chooseSource({
       bases: REMOTE_BASES, preferred: st.host, refUrl: process.env.AGY_REMOTE_BASE ? '' : REMOTE_REF_URL,
-      fetchText: (u) => pageFetch(sess, u), checkMeta,
+      fetchText: getText, checkMeta,
     });
     const base = src.base;
     const got = { meta: src.metaText };
     for (const [key, rel] of REMOTE_FILES) {
       if (key === 'meta') continue;
-      try { got[key] = await pageFetch(sess, src.fileBase + rel); } catch (e) { problems.push(`${key}: ${e.message}`); }
+      try { got[key] = await getText(src.fileBase + rel); } catch (e) { problems.push(`${key}: ${e.message}`); }
     }
     const changed = [];
     for (const [key, rel] of REMOTE_FILES) {
@@ -1624,7 +1704,7 @@ async function checkRemote() {
     if (changed.length) st.changedAt = Date.now();
     remoteNextAt = Date.now() + REMOTE_EVERY_MS;
     const how = src.ref ? ` @${src.ref.slice(0, 7)}` : ` (branch${src.notes.length ? ': ' + src.notes.join('; ').slice(0, 200) : ''})`;
-    log(`remote update via ${new URL(base).host}${how}: ${changed.length ? 'changed ' + changed.join(', ') : 'no change'}` +
+    log(`remote update via ${new URL(base).host}${how}${sess ? '' : ' (no window, fetched by node)'}: ${changed.length ? 'changed ' + changed.join(', ') : 'no change'}` +
       (remote.dict ? `, dict ${Object.keys(remote.dict).length}` : '') + (remote.rules ? `, rules ${remote.rules.length}` : '') +
       (remote.prices ? `, prices ${remote.prices.updated}` : '') + (remote.meta ? `, latest ${remote.meta.latest}` : '') +
       (problems.length ? `; problems: ${st.err}` : ''));
@@ -1909,6 +1989,43 @@ function portSeen(ok) {
   if (ok !== portState.ok) { portState.ok = ok; portState.since = Date.now(); }
 }
 
+// ---------- 认主窗口（2026-12-12，Antigravity 2.40.0） ----------
+// 主窗口的地址是本机后台（language server）的端口：2.39 及以前是 https://127.0.0.1:<HTTPS 端口>/，2.40.0 起是
+// http://127.0.0.1:<HTTP 端口>/；SSH 远程窗口还是 https。
+// 内置浏览器里打开的本地开发页面也是 http://127.0.0.1:<端口>/，所以 http 的要核对端口是不是后台的，不是就不注入。两处都认：
+//   - ANTIGRAVITY_LS_ADDRESS（localhost:<HTTP 端口>）：启动这个 sidecar 的后台；
+//   - ~/.gemini/antigravity/daemon/hub_<HTTP 端口>.json：后台启动时写的（源码运行时没有上面的变量；后台重启后端口也会变）。
+//     只看文件在不在，不读内容（里面有令牌）。
+const DAEMON_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
+function isHubPort(port) {
+  const m = /:(\d+)$/.exec(process.env.ANTIGRAVITY_LS_ADDRESS || '');
+  return (!!m && m[1] === port) || fs.existsSync(path.join(DAEMON_DIR, `hub_${port}.json`));
+}
+function isMainWindow(t) {
+  if (t.type !== 'page') return false;
+  const url = String(t.url);
+  if (URL_PREFIX) return url.startsWith(URL_PREFIX);
+  const m = /^(https?):\/\/127\.0\.0\.1:(\d+)\//.exec(url);
+  return !!m && (m[1] === 'https' || isHubPort(m[2]));
+}
+// 从什么时候开始一个主窗口都没连上（有窗口连着时是 0）。调试端口连得上、却一直没有主窗口，多半是 Antigravity 更新后改了窗口地址：
+// 插件面板要说出来（原来只看端口，照样显示“一切正常”），日志里记一次现有页面的地址（别的网站只记协议，不记网址）。
+let noWindowSince = Date.now();
+let noWindowLogged = false;
+const NO_WINDOW_MS = 60e3;
+const noWindowMs = () => (noWindowSince ? Date.now() - noWindowSince : 0);
+const noWindowFound = () => portState.ok === true && Date.now() - portState.since >= NO_WINDOW_MS && noWindowMs() >= NO_WINDOW_MS; // 端口也要连上满 1 分钟：刚启动时窗口还没打开
+function windowsSeen(targets) {
+  if (sessions.size) { noWindowSince = 0; noWindowLogged = false; return; }
+  if (!noWindowSince) noWindowSince = Date.now();
+  if (noWindowLogged || !noWindowFound()) return;
+  noWindowLogged = true;
+  const pages = targets.filter((t) => t.type === 'page').map((t) => {
+    try { const u = new URL(t.url); return /^(127\.0\.0\.1|localhost)$/.test(u.hostname) ? u.origin : u.protocol; } catch { return '?'; }
+  });
+  log(`debug port is up but no main window was recognized; pages: ${pages.join(', ') || 'none'}`);
+}
+
 // ---------- 主循环 ----------
 async function tick() {
   const changed = loadAssets();
@@ -1925,7 +2042,8 @@ async function tick() {
     cliScanAt = Date.now();
     scanCli().catch((e) => log(`cli usage scan failed: ${e.message}`));
   }
-  if (sessions.size && !remoteBusy && Date.now() >= remoteNextAt && onlineOn()) checkRemote().catch((e) => log(`remote update failed: ${e.message}`));
+  // 一直没有主窗口时也要查（2026-12-12）：认不出窗口多半要靠新版本修，原来没有窗口就不查，用户看不到有新版本
+  if ((sessions.size || (PLUGIN && noWindowMs() >= NO_WINDOW_MS)) && !remoteBusy && Date.now() >= remoteNextAt && onlineOn()) checkRemote().catch((e) => log(`remote update failed: ${e.message}`));
 
   let port;
   try {
@@ -1942,9 +2060,10 @@ async function tick() {
   portSeen(true);
 
   for (const t of targets) {
-    if (t.type !== 'page' || !t.url.startsWith(URL_PREFIX) || sessions.has(t.id)) continue;
+    if (sessions.has(t.id) || !isMainWindow(t)) continue;
     connect(t);
   }
+  windowsSeen(targets);
   // 插件框架（Swarm 面板）：有主窗口连着时才连（v2.0.8）
   if (sessions.size) {
     for (const t of targets) {
@@ -2150,7 +2269,7 @@ globalThis.__agyZh = {
   log,
   status: () => ({
     version: PACK_VERSION, plugin: PLUGIN, lockHeld, pid: process.pid,
-    windows: sessions.size, port: { ...portState, file: PORT_FILE },
+    windows: sessions.size, noWindow: noWindowFound(), port: { ...portState, file: PORT_FILE },
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
     zhOn: zhOn(), barOn: barOn(),

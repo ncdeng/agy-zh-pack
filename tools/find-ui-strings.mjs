@@ -72,10 +72,15 @@ export function extractSource(src) {
 }
 
 // ---------- 主窗口的前端脚本 ----------
+// 主窗口：2.39 及以前是 https，2.40.0 起是 http（端口要是后台的，见 inject.mjs 的 isMainWindow）
+const isMainWindow = (t) => {
+  const m = t.type === 'page' && /^(https?):\/\/127\.0\.0\.1:(\d+)\//.exec(t.url);
+  return !!m && (m[1] === 'https' || fs.existsSync(path.join(os.homedir(), '.gemini', 'antigravity', 'daemon', `hub_${m[2]}.json`)));
+};
 async function pageScripts() {
   const port = fs.readFileSync(PORT_FILE, 'utf8').split(/\r?\n/)[0].trim();
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const page = list.find((t) => t.type === 'page' && /^https:\/\/127\.0\.0\.1:\d+\//.test(t.url));
+  const page = list.find(isMainWindow);
   if (!page) throw Error('没找到 Antigravity 主窗口（要带 --remote-debugging-port=0 启动）');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(Error('连不上主窗口')); });

@@ -12,6 +12,7 @@ export const PLUGIN_FILES = [
   'lib/update.mjs',
   'lib/remote-source.mjs',
   'lib/quota.mjs',
+  'lib/accounts.mjs',
   'inject.mjs',
   'statusbar.js',
   'debug-port.ps1',
