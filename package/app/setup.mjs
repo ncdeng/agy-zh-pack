@@ -69,11 +69,39 @@ const LEGACY_STARTUP = path.join(ROAMING, 'Microsoft', 'Windows', 'Start Menu', 
 const LEGACY_PLIST = path.join(HOME, 'Library', 'LaunchAgents', 'com.ncdeng.agy-zh-pack.plist');
 const DATA_FILES = ['cost-day.json', 'usage-history.json', 'look.json', 'quota-samples.json', 'originals.json', 'style.css'];
 
+// ---------- 提示用中文还是英文（v2.0.33） ----------
+// tr(英文, 中文)：两种写法都写在原处。AGY_ZH_LANG（zh / en）指定了就照它（一行命令的入口脚本会传进来，用户也可以自己设）；
+// 没指定时：系统语言里有中文，或者装过、在设置里选过中文，就用中文，其余用英文（和插件的 tipZh 是同一个意思，见 inject.mjs）。
+// 系统语言看三处：Node 的系统区域；Windows 的界面语言、区域和语言列表；macOS 的首选语言列表
+export const pickZh = ({ lang = '', system = [], look = null } = {}) => (/^(zh|en)$/i.test(lang) ? /^zh$/i.test(lang)
+  : system.some((l) => /^zh\b/i.test(String(l).trim())) || !!look && (look.zh === 'on' || look.plang === 'zh'));
+const systemLangs = () => {
+  const out = [Intl.DateTimeFormat().resolvedOptions().locale];
+  if (/^zh\b/i.test(out[0])) return out;
+  try {
+    if (IS_WIN) out.push(...ps("(Get-UICulture).Name; (Get-Culture).Name; (Get-ItemProperty 'HKCU:\\Control Panel\\International\\User Profile' -ErrorAction SilentlyContinue).Languages").split(/\r?\n/));
+    else if (IS_MAC) out.push(...(run('defaults', ['read', '-g', 'AppleLanguages']) || '').split('\n').map((l) => l.replace(/["(),\s]/g, '')));
+  } catch {}
+  return out;
+};
+let zhCache = null;
+const isZh = () => {
+  if (zhCache === null) {
+    let look = null;
+    try { look = readJson(path.join(DATA, 'look.json')); } catch {}
+    const lang = process.env.AGY_ZH_LANG || '';
+    zhCache = pickZh({ lang, look, system: /^(zh|en)$/i.test(lang) ? [] : systemLangs() });
+  }
+  return zhCache;
+};
+const tr = (en, zh) => (isZh() ? zh : en);
+globalThis.__agyTipZh = isZh; // 安装包里 lib/update.mjs 的报错也跟着换（它的 say() 从这里取，见 lib/lang.mjs）
+
 // ---------- 小工具 ----------
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? 1 : -1; return 0; };
 const say = (s = '') => console.log(s);
-const ok = (s) => say('  [完成] ' + s);
-const warn = (s) => say('  [注意] ' + s);
+const ok = (s) => say(tr('  [Done] ', '  [完成] ') + s);
+const warn = (s) => say(tr('  [Note] ', '  [注意] ') + s);
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2), 'utf8'); };
 // 读回答用的输入。Windows 上 Antigravity.exe 是窗口程序，以 Node 模式运行时拿不到控制台的标准输入：fd 0 是空设备
@@ -161,14 +189,15 @@ const debugPortOpen = () => new Promise((resolve) => {
   sock.once('timeout', () => { sock.destroy(); resolve(false); });
   sock.once('error', () => resolve(false));
 });
+// what：要做的事，接在“要……，需要先关闭它”里，例如 tr('restore the colors', '恢复配色')
 const ensureAgyClosed = async (what) => {
   if (!agyRunning()) return false;
   say('');
-  say(`  Antigravity 正在运行。要${what}，需要先关闭它。`);
-  say('  如果它正在帮你做事，请等它做完再继续。');
-  await ask('  准备好了就按回车，我会自动关闭 Antigravity，改好后再帮你打开……');
-  if (await closeAgy()) { ok('已关闭 Antigravity'); return true; }
-  warn('没能关闭 Antigravity，请手动关掉它' + (IS_WIN ? '（包括右下角托盘里的图标）' : '') + '，再重新运行。');
+  say(tr(`  Antigravity is running. It must be closed to ${what}.`, `  Antigravity 正在运行。要${what}，需要先关闭它。`));
+  say(tr('  If it is working on a task for you, wait until the task is done.', '  如果它正在帮你做事，请等它做完再继续。'));
+  await ask(tr('  Press Enter when you are ready. The script closes Antigravity, makes the change and opens it again: ', '  准备好了就按回车，我会自动关闭 Antigravity，改好后再帮你打开……'));
+  if (await closeAgy()) { ok(tr('Antigravity is closed', '已关闭 Antigravity')); return true; }
+  warn(tr('Antigravity could not be closed. Close it yourself' + (IS_WIN ? ' (also the icon in the notification area)' : '') + ', then run this again.', '没能关闭 Antigravity，请手动关掉它' + (IS_WIN ? '（包括右下角托盘里的图标）' : '') + '，再重新运行。'));
   process.exit(1);
 };
 
@@ -178,7 +207,7 @@ async function checkPackage() {
   const p = verifyManifest(fs.readFileSync(path.join(PKG, 'plugin-manifest.json'), 'utf8'));
   for (const [rel, hash, size] of p.files) {
     const buf = fs.readFileSync(path.join(PKG, rel));
-    if (buf.length !== size || crypto.createHash('sha256').update(buf).digest('hex') !== hash) throw Error('安装包里的文件和签名清单对不上：' + rel + '（请重新下载安装包）');
+    if (buf.length !== size || crypto.createHash('sha256').update(buf).digest('hex') !== hash) throw Error(tr('A file in the package does not match the signed manifest: ' + rel + ' (download the package again)', '安装包里的文件和签名清单对不上：' + rel + '（请重新下载安装包）'));
   }
   return p;
 }
@@ -328,42 +357,42 @@ function pluginDisabled() { const c = readAgyConfig(); return !!(c && c.plugins 
 // ---------- 安装 ----------
 async function install() {
   say('');
-  say('  ===== agy-zh（Antigravity 中文插件）：安装 =====');
+  say(tr('  ===== agy-zh (usage HUD for Antigravity): install =====', '  ===== agy-zh（Antigravity 中文插件）：安装 ====='));
   say('');
   if (!agyInstalled()) {
-    warn('没找到 Antigravity：' + (IS_WIN ? AGY_EXE : AGY_APP));
-    warn('请先安装 Antigravity 并登录一次，再运行本安装程序。');
+    warn(tr('Antigravity was not found: ', '没找到 Antigravity：') + (IS_WIN ? AGY_EXE : AGY_APP));
+    warn(tr('Install Antigravity and sign in once, then run this installer again.', '请先安装 Antigravity 并登录一次，再运行本安装程序。'));
     process.exit(1);
   }
   const p = await checkPackage();
-  ok(`安装包核对通过：v${p.version}，作者签名正确，${p.files.length} 个文件完整`);
+  ok(tr(`Package verified: v${p.version}, the author's signature is valid, all ${p.files.length} files are complete`, `安装包核对通过：v${p.version}，作者签名正确，${p.files.length} 个文件完整`));
 
   // 1. Antigravity 开着但没带调试端口：先关掉，装完带参数打开
   let reopen = false;
   if (agyRunning() && !(await debugPortOpen())) {
     say('');
-    say('  Antigravity 正开着，但这次启动时没带调试端口参数（Antigravity 2.33.0 起需要），要重新打开一次插件才生效。');
-    say('  如果它正在帮你做事，请等它做完再继续。');
-    const a = await ask('  直接回车=我来关闭、装完再带参数打开，输入 n=跳过（装完会弹框问你要不要重开）：');
+    say(tr('  Antigravity is open, but it was started without the debug port flag (required since Antigravity 2.33.0). The plugin works only after a restart.', '  Antigravity 正开着，但这次启动时没带调试端口参数（Antigravity 2.33.0 起需要），要重新打开一次插件才生效。'));
+    say(tr('  If it is working on a task for you, wait until the task is done.', '  如果它正在帮你做事，请等它做完再继续。'));
+    const a = await ask(tr('  Enter = close it now and open it with the flag after the install, n = skip (a dialog asks you later): ', '  直接回车=我来关闭、装完再带参数打开，输入 n=跳过（装完会弹框问你要不要重开）：'));
     if (!/^n/i.test(a)) {
-      if (await closeAgy()) { ok('已关闭 Antigravity'); reopen = true; }
-      else warn('没能关闭 Antigravity，装完后请手动重新打开。');
+      if (await closeAgy()) { ok(tr('Antigravity is closed', '已关闭 Antigravity')); reopen = true; }
+      else warn(tr('Antigravity could not be closed. Restart it yourself after the install.', '没能关闭 Antigravity，装完后请手动重新打开。'));
     }
   }
 
   // 2. 从 v1.x 迁移
   const legacy = legacyDataDir();
-  if (stopLegacy() || legacy) ok('已停掉旧版的注入程序和开机自启');
+  if (stopLegacy() || legacy) ok(tr('Stopped the old version and removed its auto-start entry', '已停掉旧版的注入程序和开机自启'));
   if (legacy) {
     const moved = migrateData(legacy);
-    if (moved.length) ok('旧版的数据已搬到 ' + DATA + '：' + moved.join('、'));
+    if (moved.length) ok(tr('Moved the data of the old version to ' + DATA + ': ' + moved.join(', '), '旧版的数据已搬到 ' + DATA + '：' + moved.join('、')));
     if (IS_WIN && legacy === LEGACY_WIN) {
       for (let i = 0; fs.existsSync(LEGACY_WIN); i++) {
-        try { fs.rmSync(LEGACY_WIN, { recursive: true, force: true }); } catch { if (i >= 10) { warn('旧版的安装目录没删干净：' + LEGACY_WIN); break; } await sleep(500); }
+        try { fs.rmSync(LEGACY_WIN, { recursive: true, force: true }); } catch { if (i >= 10) { warn(tr('Some files of the old version could not be deleted: ', '旧版的安装目录没删干净：') + LEGACY_WIN); break; } await sleep(500); }
       }
-      if (!fs.existsSync(LEGACY_WIN)) ok('已删除旧版的安装目录 ' + LEGACY_WIN);
+      if (!fs.existsSync(LEGACY_WIN)) ok(tr('Deleted the folder of the old version: ', '已删除旧版的安装目录 ') + LEGACY_WIN);
     }
-    if (IS_MAC) say('  旧版的源码文件夹 ' + legacy + ' 没动，确认插件正常后可以自己删掉。');
+    if (IS_MAC) say(tr('  The source folder of the old version was not changed: ' + legacy + '. You can delete it when the plugin works.', '  旧版的源码文件夹 ' + legacy + ' 没动，确认插件正常后可以自己删掉。'));
   }
 
   // 3. 复制插件文件（Antigravity 几秒内会自动发现并启动它）
@@ -378,89 +407,91 @@ async function install() {
   if (old) { const keep = new Set(p.files.map((f) => f[0])); for (const [rel] of old.files) if (!keep.has(rel)) fs.rmSync(path.join(PLUGIN_DIR, rel), { force: true }); }
   fs.copyFileSync(path.join(PKG, 'plugin-manifest.json'), path.join(PLUGIN_DIR, 'plugin-manifest.json'));
   fs.mkdirSync(DATA, { recursive: true });
-  ok((!old ? '插件已安装' : old.version === p.version ? `已重新安装 v${p.version}` : cmpVer(old.version, p.version) > 0 ? `已从 v${old.version} 换回 v${p.version}` : `已从 v${old.version} 升级到 v${p.version}`) + '：' + PLUGIN_DIR);
+  ok(tr(
+    (!old ? 'Plugin installed' : old.version === p.version ? `Reinstalled v${p.version}` : cmpVer(old.version, p.version) > 0 ? `Changed from v${old.version} back to v${p.version}` : `Upgraded from v${old.version} to v${p.version}`) + ': ' + PLUGIN_DIR,
+    (!old ? '插件已安装' : old.version === p.version ? `已重新安装 v${p.version}` : cmpVer(old.version, p.version) > 0 ? `已从 v${old.version} 换回 v${p.version}` : `已从 v${old.version} 升级到 v${p.version}`) + '：' + PLUGIN_DIR));
   if (pluginDisabled()) {
-    if (!agyRunning()) { const c = readAgyConfig(); c.plugins['agy-zh-pack'].enabled = true; writeJson(CONFIG, c); ok('插件之前在 Antigravity 里被关掉了，已重新打开'); }
-    else warn('插件之前在 Antigravity 里被关掉了：请到 Antigravity 设置的“插件”里把“agy-zh”打开。');
+    if (!agyRunning()) { const c = readAgyConfig(); c.plugins['agy-zh-pack'].enabled = true; writeJson(CONFIG, c); ok(tr('The plugin was turned off in Antigravity. It is on again', '插件之前在 Antigravity 里被关掉了，已重新打开')); }
+    else warn(tr('The plugin is turned off in Antigravity. Turn on "agy-zh" under Plugins in the Antigravity settings.', '插件之前在 Antigravity 里被关掉了：请到 Antigravity 设置的“插件”里把“agy-zh”打开。'));
   }
 
   // 4. 调试端口参数
   if (IS_WIN) {
     const sc = shortcuts('add');
-    if (!sc) warn('没能给快捷方式加启动参数。请手动给 Antigravity 的快捷方式加上参数 ' + DEBUG_ARG + '。');
-    else if (!sc.found) warn('没找到 Antigravity 的开始菜单或桌面快捷方式。Antigravity 要带参数 ' + DEBUG_ARG + ' 启动，插件才生效。');
-    else if (sc.changed === 0) ok(`${sc.found} 个 Antigravity 快捷方式原来就带启动参数 ${DEBUG_ARG}，没有改动`);
-    else ok(`已给 ${sc.changed} 个 Antigravity 快捷方式加上启动参数 ${DEBUG_ARG}` + (sc.changed < sc.found ? `（另外 ${sc.found - sc.changed} 个原来就有）` : ''));
+    if (!sc) warn(tr('The start flag could not be added to the shortcuts. Add ' + DEBUG_ARG + ' to your Antigravity shortcut yourself.', '没能给快捷方式加启动参数。请手动给 Antigravity 的快捷方式加上参数 ' + DEBUG_ARG + '。'));
+    else if (!sc.found) warn(tr('No Antigravity shortcut was found in the Start menu or on the desktop. The plugin works only if Antigravity is started with ' + DEBUG_ARG + '.', '没找到 Antigravity 的开始菜单或桌面快捷方式。Antigravity 要带参数 ' + DEBUG_ARG + ' 启动，插件才生效。'));
+    else if (sc.changed === 0) ok(tr(`${sc.found === 1 ? '1 Antigravity shortcut already has' : sc.found + ' Antigravity shortcuts already have'} the start flag ${DEBUG_ARG}. Nothing was changed`, `${sc.found} 个 Antigravity 快捷方式原来就带启动参数 ${DEBUG_ARG}，没有改动`));
+    else ok(tr(`Added the start flag ${DEBUG_ARG} to ${sc.changed} Antigravity shortcut${sc.changed === 1 ? '' : 's'}` + (sc.changed < sc.found ? ` (${sc.found - sc.changed} already had it)` : ''), `已给 ${sc.changed} 个 Antigravity 快捷方式加上启动参数 ${DEBUG_ARG}` + (sc.changed < sc.found ? `（另外 ${sc.found - sc.changed} 个原来就有）` : '')));
   } else if (IS_MAC) {
     say('');
-    say('  macOS 从程序坞或启动台直接打开 Antigravity 时不带调试端口参数，插件不生效。');
-    const makeLauncher = await ask(`  直接回车=在 ~/Applications 创建启动器“${MAC_LAUNCHER_NAME}”（推荐，拖到程序坞即可首次直接带参数打开），输入 n=跳过：`);
+    say(tr('  On macOS, Antigravity opened from the Dock or Launchpad does not get the debug port flag, and the plugin does not work.', '  macOS 从程序坞或启动台直接打开 Antigravity 时不带调试端口参数，插件不生效。'));
+    const makeLauncher = await ask(tr(`  Enter = create the launcher "${MAC_LAUNCHER_NAME}" in ~/Applications (recommended; drag it to the Dock to always open with the flag), n = skip: `, `  直接回车=在 ~/Applications 创建启动器“${MAC_LAUNCHER_NAME}”（推荐，拖到程序坞即可首次直接带参数打开），输入 n=跳过：`));
     if (!/^n/i.test(makeLauncher)) {
       try {
         createMacLauncher();
-        ok(`已创建启动器：${MAC_LAUNCHER_APP}（把它拖到程序坞代替原图标，之后打开直接生效）`);
+        ok(tr(`Created the launcher: ${MAC_LAUNCHER_APP} (drag it to the Dock in place of the original icon)`, `已创建启动器：${MAC_LAUNCHER_APP}（把它拖到程序坞代替原图标，之后打开直接生效）`));
       } catch (e) {
-        warn(`没能创建启动器（${e.message}），仍可依赖下面的自动重开。`);
+        warn(tr(`The launcher could not be created (${e.message}). You can still use the automatic relaunch below.`, `没能创建启动器（${e.message}），仍可依赖下面的自动重开。`));
       }
     }
-    say('  如果从原版图标、外部链接或自动更新后重启打开，插件发现后还可以帮你关掉再带参数重开。');
-    const a = await ask('  直接回车=没带参数时自动重开（推荐），输入 n=每次先问我：');
+    say(tr('  If Antigravity is opened from the original icon, from a link or after an automatic update, the plugin can close it and open it again with the flag.', '  如果从原版图标、外部链接或自动更新后重启打开，插件发现后还可以帮你关掉再带参数重开。'));
+    const a = await ask(tr('  Enter = relaunch automatically when the flag is missing (recommended), n = ask me every time: ', '  直接回车=没带参数时自动重开（推荐），输入 n=每次先问我：'));
     const file = path.join(DATA, 'settings.json');
     const s = fs.existsSync(file) ? readJson(file) : {};
     s.relaunch = /^n/i.test(a) ? 'ask' : 'auto';
     writeJson(file, s);
-    ok(s.relaunch === 'auto' ? '已设为自动重开（侧边栏面板里可以改）' : '已设为每次先问（侧边栏面板里可以改）');
+    ok(s.relaunch === 'auto' ? tr('Set to relaunch automatically (you can change this in the plugin panel)', '已设为自动重开（侧边栏面板里可以改）') : tr('Set to ask every time (you can change this in the plugin panel)', '已设为每次先问（侧边栏面板里可以改）'));
   }
 
   // 5. 打开 Antigravity
   const running = agyRunning();
-  if (!running) { startAgy(); ok('正在打开 Antigravity（带调试端口参数）'); }
+  if (!running) { startAgy(); ok(tr('Opening Antigravity with the debug port flag', '正在打开 Antigravity（带调试端口参数）')); }
   say('');
-  say('  安装完成！');
+  say(tr('  The install is complete.', '  安装完成！'));
   if (running && (await debugPortOpen())) {
-    say('  Antigravity 正开着：几秒内插件会启动；输入框上方的用量信息在刷新窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）后出现。');
+    say(tr('  Antigravity is open: the plugin starts in a few seconds. Refresh the window (' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R) to see the usage HUD above the input box.', '  Antigravity 正开着：几秒内插件会启动；输入框上方的用量信息在刷新窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）后出现。'));
   } else if (running) {
-    say('  Antigravity 还开着、没带调试端口参数：插件启动后会弹框问你要不要重开。');
+    say(tr('  Antigravity is still open without the debug port flag: the plugin will ask you to restart it.', '  Antigravity 还开着、没带调试端口参数：插件启动后会弹框问你要不要重开。'));
   } else {
-    say('  Antigravity 打开后几秒内，输入框上方会出现用量信息。');
+    say(tr('  A few seconds after Antigravity opens, the usage HUD appears above the input box.', '  Antigravity 打开后几秒内，输入框上方会出现用量信息。'));
   }
-  say('  中文界面：第一次安装时跟随系统语言，系统是中文就自动打开。随时可以在插件面板的“显示 → 中文界面”里开关。');
-  say('  插件的面板：Antigravity 右上角的“插件”菜单 → agy-zh（运行状态、在线更新、版本更新）。');
-  say('  以后有新版本，在面板里点“更新”就行（装之前校验作者签名），不用再下载安装包。');
+  say(tr('  Plugin panel: Plugins menu at the top right of Antigravity → agy-zh (usage, settings, updates).', '  插件的面板：Antigravity 右上角的“插件”菜单 → agy-zh（运行状态、在线更新、版本更新）。'));
+  say(tr('  Chinese UI: it turns on only if the system language is Chinese. You can change it under "Display → Chinese UI" in the plugin panel.', '  中文界面：第一次安装时跟随系统语言，系统是中文就自动打开。随时可以在插件面板的“显示 → 中文界面”里开关。'));
+  say(tr('  New versions: click "Update" in the plugin panel. The plugin checks the author\'s signature before it installs.', '  以后有新版本，在面板里点“更新”就行（装之前校验作者签名），不用再下载安装包。'));
   // 用一行命令装的（package/web-install.mjs 运行本程序，安装包放在临时目录、装完就删）：告诉用户卸载用哪一行命令
   if (process.env.AGY_ZH_UNINSTALL_CMD) {
-    say(`  以后要卸载，在${IS_WIN ? ' PowerShell ' : '“终端”'}里运行这一行：`);
+    say(tr(`  To uninstall, run this line in ${IS_WIN ? 'PowerShell' : 'Terminal'}:`, `  以后要卸载，在${IS_WIN ? ' PowerShell ' : '“终端”'}里运行这一行：`));
     say('  ' + process.env.AGY_ZH_UNINSTALL_CMD);
-  } else say('  请保留这个文件夹：以后卸载要用里面的脚本。');
+  } else say(tr('  Keep this folder: it contains the uninstall script.', '  请保留这个文件夹：以后卸载要用里面的脚本。'));
   say('');
 }
 
 // ---------- 卸载 ----------
 async function uninstall() {
   say('');
-  say('  ===== agy-zh（Antigravity 中文插件）：卸载 =====');
+  say(tr('  ===== agy-zh (usage HUD for Antigravity): uninstall =====', '  ===== agy-zh（Antigravity 中文插件）：卸载 ====='));
   say('');
   // 快捷方式参数要在删插件目录之前去掉（脚本在里面；装包里也有一份）
   const sc = shortcuts('remove', fs.existsSync(path.join(PLUGIN_DIR, 'debug-port.ps1')) ? PLUGIN_DIR : PKG);
-  if (sc && sc.changed) ok(`已去掉 ${sc.changed} 个快捷方式上的启动参数 ${DEBUG_ARG}`);
-  if (IS_MAC && removeMacLauncher()) ok('已删除启动器：' + MAC_LAUNCHER_APP);
+  if (sc && sc.changed) ok(tr(`Removed the start flag ${DEBUG_ARG} from ${sc.changed} shortcut${sc.changed === 1 ? '' : 's'}`, `已去掉 ${sc.changed} 个快捷方式上的启动参数 ${DEBUG_ARG}`));
+  if (IS_MAC && removeMacLauncher()) ok(tr('Deleted the launcher: ', '已删除启动器：') + MAC_LAUNCHER_APP);
   if (fs.existsSync(PLUGIN_DIR)) {
     for (let i = 0; fs.existsSync(PLUGIN_DIR); i++) {
-      try { fs.rmSync(PLUGIN_DIR, { recursive: true, force: true }); } catch { if (i >= 10) { warn('插件目录没删干净（有程序还占着它）：' + PLUGIN_DIR); warn('插件已经停用。请关掉 Antigravity 后手动删掉这个文件夹。'); break; } await sleep(500); }
+      try { fs.rmSync(PLUGIN_DIR, { recursive: true, force: true }); } catch { if (i >= 10) { warn(tr('The plugin folder could not be deleted completely (a program still uses it): ', '插件目录没删干净（有程序还占着它）：') + PLUGIN_DIR); warn(tr('The plugin is already off. Close Antigravity, then delete this folder yourself.', '插件已经停用。请关掉 Antigravity 后手动删掉这个文件夹。')); break; } await sleep(500); }
     }
-    if (!fs.existsSync(PLUGIN_DIR)) ok('已删除插件（Antigravity 会在一秒内停掉它）');
+    if (!fs.existsSync(PLUGIN_DIR)) ok(tr('Deleted the plugin (Antigravity stops it within a second)', '已删除插件（Antigravity 会在一秒内停掉它）'));
   }
-  if (stopLegacy()) ok('已删掉旧版的开机自启');
-  if (fs.existsSync(path.join(LEGACY_WIN, 'inject.mjs'))) { try { fs.rmSync(LEGACY_WIN, { recursive: true, force: true }); ok('已删除旧版的安装目录'); } catch {} }
+  if (stopLegacy()) ok(tr('Removed the auto-start entry of the old version', '已删掉旧版的开机自启'));
+  if (fs.existsSync(path.join(LEGACY_WIN, 'inject.mjs'))) { try { fs.rmSync(LEGACY_WIN, { recursive: true, force: true }); ok(tr('Deleted the folder of the old version', '已删除旧版的安装目录')); } catch {} }
 
   let reopen = false;
   if (fs.existsSync(ORIGINALS)) {
     const o = readOriginals();
-    const what = [Object.keys(o.appStorage).length && '缩放、对比度、字体', Object.keys(o.userSettings).length && '配色'].filter(Boolean).join('和');
-    say(`  本插件改过 Antigravity 的${what}，原来的样子记下来了。`);
-    const a = await ask('  要恢复成原来的样子吗？直接回车=恢复，输入 n=保留现在的样子：');
+    const what = [Object.keys(o.appStorage).length && tr('zoom, contrast, fonts', '缩放、对比度、字体'), Object.keys(o.userSettings).length && tr('colors', '配色')].filter(Boolean).join(tr(', ', '和'));
+    say(tr(`  An earlier version of this plugin changed these Antigravity settings: ${what}. The original values were saved.`, `  本插件改过 Antigravity 的${what}，原来的样子记下来了。`));
+    const a = await ask(tr('  Restore the original values? Enter = restore, n = keep the current ones: ', '  要恢复成原来的样子吗？直接回车=恢复，输入 n=保留现在的样子：'));
     if (!/^n/i.test(a)) {
-      reopen = await ensureAgyClosed('恢复' + what);
+      reopen = await ensureAgyClosed(tr('restore ' + what, '恢复' + what));
       if (fs.existsSync(APP_STORAGE)) {
         const store = readJson(APP_STORAGE);
         for (const [k, v] of Object.entries(o.appStorage)) { if (v === null) delete store[k]; else store[k] = v; }
@@ -473,7 +504,7 @@ async function uninstall() {
         writeJson(CONFIG, cfg);
       }
       fs.rmSync(ORIGINALS, { force: true });
-      ok(what + '已恢复');
+      ok(tr('Restored: ' + what, what + '已恢复'));
     }
   }
   // Antigravity 在设置文件里给插件记的条目（关着时才删，运行中改会被它写回）
@@ -487,23 +518,26 @@ async function uninstall() {
   }
   if (fs.existsSync(DATA)) {
     // 选了“不恢复原来的样子”时 originals.json 还在里面：删掉就找不回用户原来的配色了，单独点明
-    const a = await ask('  要连每天的用量记录和设置一起删掉吗？' +
-      (fs.existsSync(ORIGINALS) ? '里面还有记下来的 Antigravity 外观原值（配色等），删掉就找不回来了。' : '') +
-      '直接回车=删掉，输入 n=保留（以后重装还能接着用）：');
-    if (!/^n/i.test(a)) { fs.rmSync(DATA, { recursive: true, force: true }); ok('已删除数据目录 ' + DATA); }
-    else ok('数据目录保留：' + DATA);
+    const hasOrig = fs.existsSync(ORIGINALS);
+    const a = await ask(tr('  Also delete the daily usage records and the settings? ' +
+      (hasOrig ? 'They include the saved original Antigravity look (colors and so on), which cannot be recovered after that. ' : '') +
+      'Enter = delete, n = keep (a later install uses them again): ', '  要连每天的用量记录和设置一起删掉吗？' +
+      (hasOrig ? '里面还有记下来的 Antigravity 外观原值（配色等），删掉就找不回来了。' : '') +
+      '直接回车=删掉，输入 n=保留（以后重装还能接着用）：'));
+    if (!/^n/i.test(a)) { fs.rmSync(DATA, { recursive: true, force: true }); ok(tr('Deleted the data folder: ', '已删除数据目录 ') + DATA); }
+    else ok(tr('Kept the data folder: ', '数据目录保留：') + DATA);
   }
   fs.rmSync(SIDECAR_DATA, { recursive: true, force: true });
-  if (reopen) { startAgy(false); ok('正在重新打开 Antigravity'); }
+  if (reopen) { startAgy(false); ok(tr('Opening Antigravity again', '正在重新打开 Antigravity')); }
   say('');
-  say('  卸载完成。如果 Antigravity 还开着，刷新一下窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）就会变回英文界面。');
+  say(tr('  The uninstall is complete. If Antigravity is still open, refresh the window (' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R) to remove the HUD.', '  卸载完成。如果 Antigravity 还开着，刷新一下窗口（' + (IS_MAC ? 'Cmd' : 'Ctrl') + '+R）就会变回英文界面。'));
   say('');
 }
 
 if (isDirectRun()) {
   const cmd = process.argv[2];
   const actions = { install, uninstall };
-  (actions[cmd] ? actions[cmd]() : Promise.reject(new Error('用法：setup.mjs install|uninstall')))
-    .catch((e) => { say(''); warn('出错了：' + (e && e.message)); say('  请截图保存这个窗口，反馈问题时附上。'); process.exitCode = 1; })
+  (actions[cmd] ? actions[cmd]() : Promise.reject(new Error(tr('usage: setup.mjs install|uninstall', '用法：setup.mjs install|uninstall'))))
+    .catch((e) => { say(''); warn(tr('Error: ', '出错了：') + (e && e.message)); say(tr('  Take a screenshot of this window and attach it when you report the problem.', '  请截图保存这个窗口，反馈问题时附上。')); process.exitCode = 1; })
     .finally(closeInput);
 }

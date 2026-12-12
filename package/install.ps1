@@ -6,29 +6,32 @@
 # the install script in the zip.
 # Rules for this file:
 # - ASCII only. Windows PowerShell 5.1 decodes "irm | iex" text as Latin-1, so other characters would be garbled.
-#   Chinese messages are kept as UTF-8 base64 and decoded when shown (the text is in the comment above each one).
+#   Messages are written as Msg 'English' 'Chinese': the Chinese text is kept as UTF-8 base64 and decoded when shown.
 # - No "exit": under "iex" it would close the user's PowerShell window. Everything runs in one script block and uses "return".
 # - Start-Process -NoNewWindow -Wait: Antigravity.exe is a GUI program, so PowerShell would not wait for it with "&".
 #   With -NoNewWindow it shares this console, so the questions of the installer show here and read the answers here.
-# Environment variables: AGY_ZH_REF (use this commit or branch and do not ask GitHub; for tests), AGY_ZH_APP (path of Antigravity.exe).
+# Environment variables: AGY_ZH_REF (use this commit or branch and do not ask GitHub; for tests), AGY_ZH_APP (path of Antigravity.exe),
+# AGY_ZH_LANG (zh or en: language of the messages; without it, Chinese is used if the display language, the region or the
+# language list of Windows contains Chinese).
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-  function Zh([string]$b64) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) }
+  $langs = @($PSUICulture, $PSCulture)
+  try { $langs += @((Get-ItemProperty -Path 'HKCU:\Control Panel\International\User Profile' -ErrorAction Stop).Languages) } catch {}
+  $lang = if ($env:AGY_ZH_LANG -match '^(zh|en)$') { $env:AGY_ZH_LANG.ToLower() } elseif ($langs -match '^zh\b') { 'zh' } else { 'en' }
+  function Msg([string]$en, [string]$b64) { if ($lang -eq 'zh') { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) } else { $en } }
 
   $action = if ($env:AGY_ZH_ACTION) { $env:AGY_ZH_ACTION } else { 'install' }
   Remove-Item Env:AGY_ZH_ACTION -ErrorAction SilentlyContinue
   if ($action -ne 'install' -and $action -ne 'uninstall') { Write-Host '  AGY_ZH_ACTION must be install or uninstall.'; return }
   if ($env:OS -ne 'Windows_NT') {
-    # "This script is for Windows only. On macOS, run the line from the README in Terminal."
-    Write-Host (Zh 'ICDov5nkuKrohJrmnKzlj6rnlKjkuo4gV2luZG93c+OAgm1hY09TIOivt+WcqOKAnOe7iOerr+KAnemHjOi/kOihjCBSRUFETUUg6YeM55qE6YKj5LiA6KGM5ZG95Luk44CC')
+    Write-Host (Msg '  This script is for Windows only. On macOS, run the line from the README in Terminal.' 'ICDov5nkuKrohJrmnKzlj6rnlKjkuo4gV2luZG93c+OAgm1hY09TIOivt+WcqOKAnOe7iOerr+KAnemHjOi/kOihjCBSRUFETUUg6YeM55qE6YKj5LiA6KGM5ZG95Luk44CC')
     return
   }
   $agy = if ($env:AGY_ZH_APP) { $env:AGY_ZH_APP } else { Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe' }
   if (-not (Test-Path -LiteralPath $agy)) {
-    # "Antigravity not found: <path>" / "Install Antigravity and sign in once, then run this line again."
-    Write-Host ((Zh 'ICDmsqHmib7liLAgQW50aWdyYXZpdHnvvJo=') + $agy)
-    Write-Host (Zh 'ICDor7flhYjlronoo4UgQW50aWdyYXZpdHkg5bm255m75b2V5LiA5qyh77yM5YaN6L+Q6KGM6L+Z5LiA6KGM5ZG95Luk44CC')
+    Write-Host ((Msg '  Antigravity was not found: ' 'ICDmsqHmib7liLAgQW50aWdyYXZpdHnvvJo=') + $agy)
+    Write-Host (Msg '  Install Antigravity and sign in once, then run this line again.' 'ICDor7flhYjlronoo4UgQW50aWdyYXZpdHkg5bm255m75b2V5LiA5qyh77yM5YaN6L+Q6KGM6L+Z5LiA6KGM5ZG95Luk44CC')
     return
   }
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -56,24 +59,23 @@
     } catch {}
   }
   if (-not $got) {
-    # "Download failed: cannot reach jsDelivr or GitHub. Check the network and try again, or install from the zip on the Releases page."
-    Write-Host (Zh 'ICDkuIvovb3lpLHotKXvvJrov57kuI3kuIoganNEZWxpdnIg5ZKMIEdpdEh1YuOAguivt+ajgOafpee9kee7nOWQjuWGjeivle+8m+S5n+WPr+S7peS7jiBodHRwczovL2dpdGh1Yi5jb20vbmNkZW5nL2FneS16aC1wYWNrL3JlbGVhc2VzL2xhdGVzdCDkuIvovb3lronoo4XljIXlronoo4XjgII=')
+    Write-Host (Msg '  Download failed: jsDelivr and GitHub cannot be reached. Check the network and try again, or download the package from https://github.com/ncdeng/agy-zh-pack/releases/latest' 'ICDkuIvovb3lpLHotKXvvJrov57kuI3kuIoganNEZWxpdnIg5ZKMIEdpdEh1YuOAguivt+ajgOafpee9kee7nOWQjuWGjeivle+8m+S5n+WPr+S7peS7jiBodHRwczovL2dpdGh1Yi5jb20vbmNkZW5nL2FneS16aC1wYWNrL3JlbGVhc2VzL2xhdGVzdCDkuIvovb3lronoo4XljIXlronoo4XjgII=')
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     return
   }
 
   $saved = @{}
-  foreach ($k in 'ELECTRON_RUN_AS_NODE', 'AGY_ZH_MIRROR', 'NODE_USE_ENV_PROXY', 'AGY_ZH_REF') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
+  foreach ($k in 'ELECTRON_RUN_AS_NODE', 'AGY_ZH_MIRROR', 'NODE_USE_ENV_PROXY', 'AGY_ZH_REF', 'AGY_ZH_LANG') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
   try {
     [Environment]::SetEnvironmentVariable('ELECTRON_RUN_AS_NODE', '1', 'Process')
     [Environment]::SetEnvironmentVariable('AGY_ZH_MIRROR', $got, 'Process')
+    if ($lang -eq 'zh') { [Environment]::SetEnvironmentVariable('AGY_ZH_LANG', 'zh', 'Process') }
     # the commit found above goes to web-install.mjs, so it uses the same commit for the version number and setup.mjs
     if ($sha) { [Environment]::SetEnvironmentVariable('AGY_ZH_REF', $sha, 'Process') }
     [Environment]::SetEnvironmentVariable('NODE_USE_ENV_PROXY', '1', 'Process')
     Start-Process -FilePath $agy -ArgumentList @(('"' + $js + '"'), $action) -NoNewWindow -Wait | Out-Null
   } catch {
-    # "Could not run the Node built into Antigravity: <error>"
-    Write-Host ((Zh 'ICDmsqHog73ov5DooYwgQW50aWdyYXZpdHkg6Ieq5bim55qEIE5vZGXvvJo=') + $_.Exception.Message)
+    Write-Host ((Msg '  The Node built into Antigravity could not be started: ' 'ICDmsqHog73ov5DooYwgQW50aWdyYXZpdHkg6Ieq5bim55qEIE5vZGXvvJo=') + $_.Exception.Message)
   } finally {
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

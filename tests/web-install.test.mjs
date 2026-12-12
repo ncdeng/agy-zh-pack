@@ -11,12 +11,13 @@ const PS1 = read('package/install.ps1');
 const SH = read('package/install.sh');
 const codeOf = (src, comment) => src.split(/\r?\n/).filter((l) => !l.trim().startsWith(comment)).join('\n');
 
-test('install.ps1：只有 ASCII 字符；没有 exit（iex 下会关掉用户的窗口）；中文提示的 base64 能解出中文', () => {
+test('install.ps1：只有 ASCII 字符；没有 exit（iex 下会关掉用户的窗口）；每句提示都有英文，中文的 base64 能解出中文', () => {
   assert.ok(/^[\x09\x0a\x0d\x20-\x7e]*$/.test(PS1), 'install.ps1 里有非 ASCII 字符');
   assert.doesNotMatch(codeOf(PS1, '#'), /\bexit\b/i);
-  const b64 = [...PS1.matchAll(/Zh '([A-Za-z0-9+/=]+)'/g)].map((m) => m[1]);
-  assert.ok(b64.length >= 4);
-  for (const b of b64) assert.match(Buffer.from(b, 'base64').toString('utf8'), /[一-鿿]/);
+  const msgs = [...codeOf(PS1, '#').matchAll(/Msg '([^']+)' '([A-Za-z0-9+/=]+)'/g)];
+  assert.equal(msgs.length, 5);
+  assert.equal(msgs.length, (PS1.match(/\(Msg /g) || []).length);
+  for (const [, en, b] of msgs) { assert.match(en, /^ {2}[A-Z]/); assert.match(Buffer.from(b, 'base64').toString('utf8'), /^ {2}[一-鿿]/); }
 });
 
 test('install.sh：LF 换行；整个脚本包在 main 里、最后一行才调用；回答从 /dev/tty 读', () => {

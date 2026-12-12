@@ -2,7 +2,9 @@
 // 以后新加的中文说明忘了配英文，这里会报出文件和行号。注释、正则里的中文不管。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, cutInject } from './_helpers.mjs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT, read, cutInject } from './_helpers.mjs';
 
 const CJK = /[一-鿿]|[（），。：；“”、？！]/;
 const noCss = (s) => s.replace(/\/\*[\s\S]*?(\*\/|$)/g, '').replace(/^[\s\S]*\*\//, ''); // 样式表写在字符串里，里面的注释不算
@@ -53,19 +55,19 @@ export function tokens(src) {
 }
 // 语言按钮上的“中文”两种语言下都这么写，不用配英文。
 // 每处中文字符串在哪：在 say / zs 的第二个参数里就对，在第一个参数里是英文写法里混进了中文，都不在就是没配英文
-export function problems(src, { tables = [], allow = [], line0 = 0 } = {}) {
+export function problems(src, { tables = [], allow = [], line0 = 0, fns = /^(say|zs)$/ } = {}) {
   const ts = tokens(src), bad = [];
   const stack = []; // 每层括号：{ fn: 'say' / 'zs' / '', arg: 第几个参数, table }
   let table = '';
   ts.forEach((t, k) => {
     if (t.t === 'p' && '([{'.includes(t.v)) {
-      const p = ts[k - 1], fn = t.v === '(' && p && p.t === 'id' && /^(say|zs)$/.test(p.v) && !(ts[k - 2] && ts[k - 2].v === '.') ? p.v : '';
+      const p = ts[k - 1], fn = t.v === '(' && p && p.t === 'id' && fns.test(p.v) && !(ts[k - 2] && ts[k - 2].v === '.') ? p.v : '';
       stack.push({ fn, arg: 0, table });
       if (ts[k - 1] && ts[k - 1].v === '=' && ts[k - 2] && tables.includes(ts[k - 2].v)) table = ts[k - 2].v;
     } else if (t.t === 'p' && ')]}'.includes(t.v)) { const s = stack.pop(); if (s.fn && s.arg !== 1) bad.push(`${t.line + line0} 行：${s.fn} 的参数不是两个`); table = s.table; }
     else if (t.t === 'p' && t.v === ',' && stack.length && stack[stack.length - 1].fn) stack[stack.length - 1].arg++;
     else if (t.t === 'str' && CJK.test(noCss(t.v)) && t.v !== '中文' && !table && !allow.some((a) => (typeof a === 'string' ? t.v === a : a.test(t.v)))) {
-      if (stack.some((x) => x.fn === 'say' && x.arg === 1)) return; // 中文那一份里面
+      if (stack.some((x) => x.fn !== 'zs' && x.fn && x.arg === 1)) return; // 中文那一份里面
       const s = stack.findLast((x) => x.fn);
       if (!s) bad.push(`${t.line + line0} 行没配英文：${t.v.slice(0, 80)}`);
       else if (s.arg !== 1) bad.push(`${t.line + line0} 行英文写法里有中文：${t.v.slice(0, 80)}`);
@@ -101,6 +103,27 @@ test('重启弹框、更新报错、通知：每处中文都有英文写法', ()
   assert.deepEqual(problems(read('lib/relaunch.mjs')), []);
   assert.deepEqual(problems(read('lib/update.mjs')), []);
   assert.deepEqual(problems(read('inject.mjs'), { allow: ['来自 $1', '发给 $1', /^;\s+const put = /] }), []);
+});
+
+test('安装、卸载、下载脚本：每处中文提示都有英文写法（这里用 tr(英文, 中文)，say 是直接打印）', () => {
+  assert.deepEqual(problems(read('package/app/setup.mjs'), { fns: /^tr$/ }), []);
+  assert.deepEqual(problems(read('package/web-install.mjs'), { fns: /^tr$/ }), []);
+  const sh = read('package/install.sh').split('\n').filter((l) => !/^\s*#/.test(l) && CJK.test(l.replace(/ #.*$/, '')));
+  assert.ok(sh.length >= 4);
+  for (const l of sh) assert.match(l, /msg "[^"\u4e00-\u9fff]+" "[^"]*[\u4e00-\u9fff]/, l);
+});
+
+test('安装程序用中文还是英文：指定了就照指定的；没指定看系统语言和以前选过的', async () => {
+  const { pickZh } = await import(pathToFileURL(path.join(ROOT, 'package/app/setup.mjs')).href);
+  assert.equal(pickZh({ lang: 'en', system: ['zh-CN'], look: { zh: 'on' } }), false);
+  assert.equal(pickZh({ lang: 'zh', system: ['en-US'] }), true);
+  assert.equal(pickZh({ system: ['en-US', 'en-US', 'zh-Hans-CN'] }), true); // 界面英文、语言列表里有中文
+  assert.equal(pickZh({ system: ['zh_CN'] }), false); // 只认 BCP 47 的写法（Node、PowerShell、AppleLanguages 给的都是）
+  assert.equal(pickZh({ system: ['en-US'], look: { zh: 'auto', plang: 'en' } }), false);
+  assert.equal(pickZh({ system: ['en-US'], look: { zh: 'on' } }), true);
+  assert.equal(pickZh({ system: ['ja-JP'], look: { zh: 'off', plang: 'zh' } }), true);
+  assert.equal(pickZh({ system: ['zha', ''], look: null }), false);
+  assert.equal(pickZh(), false);
 });
 
 test('用中文还是英文：标签选了中文、开着中文界面、系统语言是中文，有一个成立就用中文', () => {

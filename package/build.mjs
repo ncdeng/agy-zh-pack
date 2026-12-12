@@ -73,7 +73,11 @@ const command = (action) => [
   'cd "$(dirname "$0")"',
   'APP="/Applications/Antigravity.app"; [ -d "$APP" ] || APP="$HOME/Applications/Antigravity.app"',
   'NODE="$APP/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper"',
-  'if [ ! -x "$NODE" ]; then echo "  没找到 Antigravity.app，请先安装 Antigravity 并登录一次。"; exit 1; fi',
+  'if [ ! -x "$NODE" ]; then',
+  '  if defaults read -g AppleLanguages 2>/dev/null | grep -qi "zh[-\\"]"; then echo "  没找到 Antigravity.app，请先安装 Antigravity 并登录一次。"',
+  '  else echo "  Antigravity.app was not found. Install Antigravity and sign in once, then run this again."; fi',
+  '  exit 1',
+  'fi',
   `ELECTRON_RUN_AS_NODE=1 "$NODE" "$(pwd)/app/setup.mjs" ${action}`,
   '',
 ].join('\n');
@@ -106,7 +110,7 @@ const readme = `agy-zh：Antigravity 中文插件（非官方）v${PACK_VERSION}
 - 界面变成中文：菜单、设置、按钮、提示文字等。对话内容、代码、文件名不翻译。第一次安装时跟随系统语言，
   系统不是中文就不打开；随时可以在插件面板的“显示 → 中文界面”里开关。
 - 输入框上方有用量信息（两行）：模型、上下文、缓存命中、花费（这个对话、今天）、首字时间、生成速度、5 小时和每周额度；
-  子代理各占一行。鼠标停在任何一项上会显示中文说明。点“$x today”打开每日用量面板（每天的花费、token、额度、调用明细、
+  子代理各占一行。鼠标停在任何一项上会显示说明。点“$x today”打开每日用量面板（每天的花费、token、额度、调用明细、
   每周额度预估），右上角的 theme 可以换状态栏的外观。
 - 插件面板：Antigravity 右上角的“插件”菜单 → agy-zh。显示运行状态，可以开关在线更新、更新版本、带参数重启 Antigravity。
 - 费用是按 Google / Anthropic 公开的 API 标准价把 token 折成美元，是折算值，不是实际扣费（订阅按额度扣）。
@@ -149,6 +153,55 @@ const readme = `agy-zh：Antigravity 中文插件（非官方）v${PACK_VERSION}
 - 安装脚本用 Antigravity 自带的 Node 运行，不用另装 Node.js。
 `;
 fs.writeFileSync(path.join(OUT, '使用说明.txt'), '\uFEFF' + readme.replace(/\n/g, '\r\n'), 'utf8');
+
+// 英文说明（v2.0.33）：只写装、更新、卸载要知道的，其余看 GitHub 上的 README.en.md。脚本文件名是中文的，这里写明哪个是哪个
+const readmeEn = `agy-zh: usage HUD for Google Antigravity (unofficial) v${PACK_VERSION}
+
+This is a third-party plugin. It is not affiliated with Google. Read "Risks" before you install it.
+Full documentation: https://github.com/ncdeng/agy-zh-pack/blob/main/README.en.md
+
+WHAT YOU GET
+- A status bar above the input box: model, context, cache hit, cost, time to first token, output speed, 5h and weekly limits.
+  Hover over an item for details. Click "$x today" to open the daily usage panel.
+- A plugin panel: Plugins menu at the top right of Antigravity -> agy-zh.
+- A Chinese UI for Antigravity. It turns on only if the system language is Chinese. You can change it in the plugin panel.
+
+FILES IN THIS FOLDER
+- Install:   一键安装.cmd (Windows), 一键安装.command (macOS)
+- Uninstall: 一键卸载.cmd (Windows), 一键卸载.command (macOS)
+- The messages of these scripts are in English unless the system language is Chinese.
+
+INSTALL ON WINDOWS
+1. Install Antigravity and sign in once.
+2. Extract the zip to a folder. Do not run the script inside the zip.
+3. Double-click 一键安装.cmd. If "Windows protected your PC" appears, click "More info", then "Run anyway".
+4. From now on, open Antigravity from the Start menu, desktop or taskbar icon.
+   The installer adds --remote-debugging-port=0 to these shortcuts.
+
+INSTALL ON MACOS
+1. Install Antigravity and sign in once.
+2. Extract the zip. Open Terminal, type "bash" and a space, drag 一键安装.command into the window, and press Enter.
+3. The installer can create a launcher, Antigravity (agy-zh).app, in ~/Applications. Drag it to the Dock.
+
+UPDATE
+- Click "Update" in the plugin panel. The plugin checks the author's signature and every file before it installs.
+- The dictionary and the price list update from GitHub (through jsDelivr) every 6 hours. You can turn this off in the plugin panel.
+
+UNINSTALL
+- Run the uninstall script in this folder. Keep the folder: you need it to uninstall.
+
+RISKS
+- Section 6 of the Antigravity additional terms of service does not allow "using the Service in connection with products not
+  provided by us". With a third-party plugin, your account can be suspended.
+- The plugin needs the debugging port of Antigravity on 127.0.0.1. Other programs on your computer can control Antigravity
+  windows through it.
+- The plugin depends on the internal page structure of Antigravity. After an Antigravity update, some features can stop working.
+
+DATA
+- Plugin: ~/.gemini/config/plugins/agy-zh-pack (on Windows, %USERPROFILE%\\.gemini\\config\\plugins\\agy-zh-pack)
+- Usage records and settings: ~/.gemini/antigravity/plugin_data/agy-zh-pack. They stay on this computer.
+`;
+fs.writeFileSync(path.join(OUT, 'README-en.txt'), '\uFEFF' + readmeEn.replace(/\n/g, '\r\n'), 'utf8');
 
 // 3. 压缩（PowerShell 7 的 Compress-Archive 用 UTF-8 文件名）
 const zip = path.join(DIST, NAME + '.zip');

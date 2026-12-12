@@ -31,7 +31,7 @@ A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, rig
 - **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. The dictionary and prices update online every 6 hours.
 - **Optional Chinese UI**: menus, settings, buttons, hints and the Swarm panel in Simplified Chinese, with nearly 4000 dictionary entries. Conversations, code and file names stay as they are.
 
-The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer prompts are in Chinese; this README explains them.
+The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer messages are in English too, unless the system language is Chinese.
 
 ## Preview
 
@@ -91,6 +91,8 @@ After the install, open **agy-zh** from the "Plugins" menu at the top right of A
 1. Download `agy-zh-pack-v<version>.zip` from [Releases](https://github.com/ncdeng/agy-zh-pack/releases/latest) and extract it anywhere.
 2. Windows: double-click `一键安装.cmd`. If "Windows protected your PC" appears, click "More info", then "Run anyway".
 3. macOS: open Terminal, type `bash` and a space, drag `一键安装.command` into the window, and press Enter.
+
+`一键安装` means install, and `一键卸载` means uninstall.
 
 If you installed from the zip, keep the extracted folder: you need it to uninstall.
 
