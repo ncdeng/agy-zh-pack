@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, read, readJson } from './_helpers.mjs';
 
+process.env.AGY_ZH_LANG = 'zh'; // 报错的语言在加载时就定了：固定用中文，英文系统上（例如 GitHub Actions）结果也一样
 const W = await import(pathToFileURL(path.join(ROOT, 'package/web-install.mjs')).href);
 const PS1 = read('package/install.ps1');
 const SH = read('package/install.sh');
