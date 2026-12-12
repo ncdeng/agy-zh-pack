@@ -60,9 +60,10 @@ test('换出去又换回来：中间那段不算给任何一个账号；只见�
 });
 
 // 状态栏：按时段算花费、推 cap
-const mkCap = (S, cost) => new Function('S', 'cycleCost', 'WEEK_MS', 'mdhm', 'pctTx',
+// 时间固定在时间线里的 now：cap5 会看重置时间过没过，用真实时间的话过了那一刻测试就挂
+const mkCap = (S, cost) => new Function('S', 'cycleCost', 'WEEK_MS', 'mdhm', 'pctTx', 'Date',
   cut('statusbar.js', '  const mixOf = ', '  // 离某个时刻还有多久') + '\nreturn { weekCap, cap5, mixCost, mixOf };')(
-  S, cost, 7 * D, (ms) => new Date(ms).toISOString(), (f) => (f * 100).toFixed(1) + '%');
+  S, cost, 7 * D, (ms) => new Date(ms).toISOString(), (f) => (f * 100).toFixed(1) + '%', { now: () => now });
 test('weekCap / cap5：换过账号时 = 时段里的花费 ÷ 增加的已用；没换过时和原来一样', () => {
   const asks = [];
   const cost = (grp, a, b, off) => { asks.push([a, b, off]); return a === start ? { usd: 481, tok: 1e9, exact: true, failed: 0 } : { usd: 20, tok: 1e8, exact: true, failed: 0 }; };

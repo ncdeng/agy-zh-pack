@@ -4,31 +4,51 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-A Chinese plugin for Antigravity Desktop: a full Simplified Chinese UI, plus a usage status bar above the input box. 8 palettes and 3 shapes, each in light and dark. For Windows and macOS.
+A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, right above the input box.<br>
+8 palettes and 3 shapes that follow light and dark mode. Optional Simplified Chinese UI. For Windows and macOS.
 
 [![Download](https://img.shields.io/github/v/release/ncdeng/agy-zh-pack?label=download&color=D97757)](https://github.com/ncdeng/agy-zh-pack/releases/latest)
 [![License](https://img.shields.io/github/license/ncdeng/agy-zh-pack)](LICENSE)
 ![Windows](https://img.shields.io/badge/platform-Windows-0078D6)
 ![macOS](https://img.shields.io/badge/platform-macOS-555555)
 
-![The status bar in 8 palettes, light on the left and dark on the right](docs/images/palettes.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hud-en-dark.png">
+  <img src="docs/images/hud-en-light.png" alt="The HUD above the input box: model, context, cache hits, cost, time to first token, speed, 5h and weekly quotas, with two subagents below (sample data)">
+</picture>
 
 </div>
 
-> [!NOTE]
-> This plugin is made for Chinese users. The status bar text is in English, but its tooltips, the plugin panel, the installer prompts and the file names in the download are in Chinese. If you only want the status bar, turn off "中文界面" (Chinese UI) in the plugin panel.
-
 ## Highlights
 
-- **8 palettes × 3 shapes**: Cometix (the default, from the cometix preset of Haleclipse's ccline), Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Dracula and Mono. Shapes: `plain`, `pill` and `powerline`; quota bars: `thin`, `cells` and `ring`. Every palette has a light and a dark version that follow Antigravity. You can pick your own colors for cost, 5h quota, weekly quota and alerts.
-- **Full Chinese UI**: menus, settings, buttons, hints and the Swarm panel, with 3883 dictionary entries and 144 rules. Conversations, code and file names stay as they are. Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch back to English at any time.
-- **Usage at a glance**: two lines above the input box show the model (with the name the API actually returns), context, cache hits, conversation cost, today's cost, time to first token, output speed, and the 5h and weekly quotas. Each subagent gets its own line.
-- **Will the quota last**: projects how much of each quota you will have used at reset, and when it runs out if it will. From your spending, it also estimates what the full 5h and weekly quotas are worth.
-- **Daily usage panel**: cost for 7 days, 30 days or all history, tokens and quota per day, every call in detail, and output speed per model.
+- **Usage at a glance**: two lines show the model (with the name the API actually returns), context, cache hits, conversation cost, today's cost, time to first token, output speed, and the 5h and weekly quotas. Each subagent gets its own line. You can turn off each item.
+- **8 palettes × 3 shapes**: Cometix (the default, from the cometix preset of Haleclipse's ccline), Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Nord, Dracula and Mono. Shapes: `plain`, `pill` and `powerline`; quota bars: `thin`, `cells` and `ring`. You can pick your own colors for cost, 5h quota, weekly quota and alerts.
+- **Will the quota last**: projects how much of each quota you will have used at reset, and when it runs out if it will. From your spending, it also estimates what the full 5h and weekly quotas are worth. If you switch accounts, each account is estimated separately.
 - **Cache misses**: finds large calls that missed the cache, and shows the extra cost and the cause (a pause, a compaction, a model switch).
-- **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
+- **Daily usage panel**: cost for 7 days, 30 days or all history, tokens and quota per day, every call in detail, and output speed per model.
 - **agy CLI included**: CLI calls count toward cost, call details and quota estimates.
+- **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
 - **Signed updates**: click "更新" (Update) in the plugin panel; the plugin checks the author's signature and every file before it installs. The dictionary and prices update online every 6 hours.
+- **Optional Chinese UI**: menus, settings, buttons, hints and the Swarm panel in Simplified Chinese, with nearly 4000 dictionary entries. Conversations, code and file names stay as they are.
+
+The HUD and the daily usage panel are in English. Their tooltips, the plugin panel and the installer prompts are in Chinese; this README gives the English meaning of each label.
+
+## Preview
+
+**8 palettes**, light on the left and dark on the right:
+
+![The HUD in 8 palettes, light on the left and dark on the right](docs/images/palettes.png)
+
+<table>
+  <tr>
+    <th width="60%">Daily usage</th>
+    <th width="40%">Plugin panel</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/usage.png" alt="Daily usage panel" width="100%"><p>Cost per day, colored by model. The bottom lines show the extra cost of cache misses, the projected use of each quota, and what the full quota is worth. Click a row to see every call of that day.</p></td>
+    <td valign="top"><img src="docs/images/panel-today.png" alt="Today and the last 7 days in the plugin panel" width="100%"><p>Today's cost, quota, speed and cache. A tile turns yellow when something is off.</p></td>
+  </tr>
+</table>
 
 ## Install
 
@@ -60,7 +80,10 @@ Antigravity can stay open during the install. If it was started without that fla
 
 The line downloads the newest plugin files and installer, and checks the author's signature and every file before it installs. If the download fails, replace `cdn.jsdelivr.net` in the address with `fastly.jsdelivr.net` and try again.
 
-After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity. To get a new version later, click "更新" (Update) in this panel.
+After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity.
+
+- The Chinese UI is on by default. To keep the interface in English, turn off "中文界面" (Chinese UI) in this panel. The HUD stays.
+- To get a new version later, click "更新" (Update) in this panel.
 
 <details>
 <summary>Install from the zip package</summary>
@@ -80,21 +103,9 @@ Run the line above once (or download the new package and run `一键安装` once
 
 </details>
 
-## Translation
-
-| Content | What happens |
-|---|---|
-| Menus, settings, buttons, hints, errors | Translated. Hover over an error to see the English original, for searching and bug reports |
-| Swarm panel | UI text is translated; goals, tasks and messages written by agents stay as they are |
-| Antigravity feature names | Artifact, Turbo, Coordinator and Swarm stay in English, as in the official docs; so do terms like MCP, URL and token |
-| Names you or others chose | Conversation titles, project names, files and paths, branches and MCP server names are not translated |
-| Single words with more than one meaning | For example Plan, Type and Space stay in English |
-
-- Status bar only: turn off "中文界面" (Chinese UI) in the plugin panel. Translation only: turn off "显示用量状态栏" (show usage status bar).
-- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. You can view and clear it under "高级" (Advanced) in the plugin panel. To help with the dictionary, paste entries from it into an issue.
-- Some descriptions on the settings page come from the Antigravity backend. When the backend changes them, they show in English until the dictionary catches up.
-
 ## Status bar
+
+The HUD is this status bar above the input box.
 
 ![The usage status bar above the input box: two lines for the main agent, one line per subagent](docs/images/statusbar.png)
 
@@ -115,37 +126,6 @@ Run the line above once (or download the new package and run `一键安装` once
 You can turn off each item under "显示 → 状态栏显示哪些项" (Display → Status bar items) in the plugin panel. All items are shown by default. An item that is turned off is also hidden in the subagent rows.
 
 The text of the status bar and the daily usage panel is in English by default. To get Chinese, choose "中文" under "显示 → 状态栏和面板语言" (Display → Status bar and panel language) in the plugin panel, or click "中文" on the `theme` page of the daily usage panel. Model names, `tok/s` and `TTFT` stay the same. Tooltips are in Chinese in both modes. This switch affects only the status bar and the panels. "中文界面" (Chinese UI) is a separate switch for the Antigravity interface itself.
-
-## Plugin panel
-
-<img src="docs/images/panel.png" alt="Plugin panel" width="420">
-
-| Section | Content |
-|---|---|
-| Top | Version and a status dot. A banner with a "restart with flag" or "update" button appears when the debugging port is missing or a new version is out |
-| Today | Four tiles: cost; 5h and weekly quota for the current model group (solid = used, light = projected use at reset, with spent money and the estimated full quota below); output speed in the last hour against usual; extra cost from cache misses. A tile turns yellow when something is off |
-| Current conversation | Total cost, context, compactions, cache hit rate |
-| Last 7 days | Switch between cost per day (click a bar for that day's calls) and output speed per hour |
-| Display | Chinese UI and status bar switches; status bar and panel language; status bar items; palette |
-| Updates and startup | Plugin version and "检查" (Check); online dictionary and prices; what to do without the debugging port |
-| Advanced | Running state, file and signature check, memory, untranslated UI text |
-
-## Daily usage panel
-
-Click `$x today` in the status bar to open it. Click again or press `Esc` to close it.
-
-![Daily usage panel](docs/images/usage.png)
-
-| Part | Content |
-|---|---|
-| Top | Today's cost, calls, tokens and cache hit rate; at the right, the account (masked email), `speed` and `theme` |
-| Chart | Cost per day for `7d`, `30d` or `all`, colored by model. `↺` marks a day when a quota was reset early |
-| Table | Cost, conversations, calls, tokens, hit rate and weekly quota used, per day. Click a row to open that day's calls |
-| Call details | Time, conversation, model, cost, tokens, hit rate, speed and time to first token for each call. Group by conversation or by model; show only cache misses or only agy CLI. Calls of $0.50 or more are red |
-| speed | Median output speed per hour and per day; marks a model that is 40% or more slower than usual |
-| Bottom | Total and daily average for the range; extra cost from cache misses today; one line per 5h and weekly quota: used → estimate, reset time, `cap ≈` |
-
-After the install, the plugin backfills earlier days from the local conversation databases (backfilled days have no quota records). History is kept for 400 days.
 
 ## Look
 
@@ -191,6 +171,52 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 - Quotas belong to the account. With family sharing, or when other computers use the same account, `cap` is too low and `est` is too high.
 - If you switch accounts during a cycle, `cap` uses only the periods when the current account was in use: the cost in these periods ÷ the used share added in these periods. It appears after the account has used 5% more; until then the line says `cap: waiting (account switched)`. Today's cost and the daily totals still include all accounts on this computer.
 
+## Cache misses
+
+In each conversation, every call is compared with the last call of the same model that had 20k or more input tokens. If the earlier context should have come from the cache but was charged at full price, the call is a miss. Extra cost = missed tokens × (input price − cache read price).
+
+| Cause | Shown as | Rule |
+|---|---|---|
+| Model switch | `model switch` | The model appears in the conversation for the first time |
+| Compaction | `compaction` | A compaction happened in between, or the input is 40% or more smaller |
+| Your pause | `your pause` | 1 minute or more passed, with a message from you in between |
+| Agent pause | `agent pause` | 1 minute or more passed, with no message from you (long command, approval, subagent) |
+| Pause (agy CLI) | `pause` | CLI calls cannot tell whether you sent a message in between |
+| Other | `other` | A miss within 1 minute |
+
+On the author's computer, 4143 calls from 11-17 to 11-24: with less than 30 seconds between calls, Gemini hit the cache 90%–95% of the time; after 2–5 minutes, 59% of Hydrogen calls and 41% of Carbon calls missed completely. In those 7 days, misses cost about $161 extra, 39% of the total.
+
+## Daily usage panel
+
+Click `$x today` in the status bar to open it. Click again or press `Esc` to close it.
+
+![Daily usage panel](docs/images/usage.png)
+
+| Part | Content |
+|---|---|
+| Top | Today's cost, calls, tokens and cache hit rate; at the right, the account (masked email), `speed` and `theme` |
+| Chart | Cost per day for `7d`, `30d` or `all`, colored by model. `↺` marks a day when a quota was reset early |
+| Table | Cost, conversations, calls, tokens, hit rate and weekly quota used, per day. Click a row to open that day's calls |
+| Call details | Time, conversation, model, cost, tokens, hit rate, speed and time to first token for each call. Group by conversation or by model; show only cache misses or only agy CLI. Calls of $0.50 or more are red |
+| speed | Median output speed per hour and per day; marks a model that is 40% or more slower than usual |
+| Bottom | Total and daily average for the range; extra cost from cache misses today; one line per 5h and weekly quota: used → estimate, reset time, `cap ≈` |
+
+After the install, the plugin backfills earlier days from the local conversation databases (backfilled days have no quota records). History is kept for 400 days.
+
+## Plugin panel
+
+<img src="docs/images/panel.png" alt="Plugin panel" width="420">
+
+| Section | Content |
+|---|---|
+| Top | Version and a status dot. A banner with a "restart with flag" or "update" button appears when the debugging port is missing or a new version is out |
+| Today | Four tiles: cost; 5h and weekly quota for the current model group (solid = used, light = projected use at reset, with spent money and the estimated full quota below); output speed in the last hour against usual; extra cost from cache misses. A tile turns yellow when something is off |
+| Current conversation | Total cost, context, compactions, cache hit rate |
+| Last 7 days | Switch between cost per day (click a bar for that day's calls) and output speed per hour |
+| Display | Chinese UI and status bar switches; status bar and panel language; status bar items; palette |
+| Updates and startup | Plugin version and "检查" (Check); online dictionary and prices; what to do without the debugging port |
+| Advanced | Running state, file and signature check, memory, untranslated UI text |
+
 ## Cost
 
 Cost = tokens × the public standard API prices of Google / Anthropic, in US dollars. Subscriptions are charged against quotas; these amounts are estimates for comparison.
@@ -215,20 +241,20 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 
 </details>
 
-## Cache misses
+## Chinese UI
 
-In each conversation, every call is compared with the last call of the same model that had 20k or more input tokens. If the earlier context should have come from the cache but was charged at full price, the call is a miss. Extra cost = missed tokens × (input price − cache read price).
+| Content | What happens |
+|---|---|
+| Menus, settings, buttons, hints, errors | Translated. Hover over an error to see the English original, for searching and bug reports |
+| Swarm panel | UI text is translated; goals, tasks and messages written by agents stay as they are |
+| Antigravity feature names | Artifact, Turbo, Coordinator and Swarm stay in English, as in the official docs; so do terms like MCP, URL and token |
+| Names you or others chose | Conversation titles, project names, files and paths, branches and MCP server names are not translated |
+| Single words with more than one meaning | For example Plan, Type and Space stay in English |
 
-| Cause | Shown as | Rule |
-|---|---|---|
-| Model switch | `model switch` | The model appears in the conversation for the first time |
-| Compaction | `compaction` | A compaction happened in between, or the input is 40% or more smaller |
-| Your pause | `your pause` | 1 minute or more passed, with a message from you in between |
-| Agent pause | `agent pause` | 1 minute or more passed, with no message from you (long command, approval, subagent) |
-| Pause (agy CLI) | `pause` | CLI calls cannot tell whether you sent a message in between |
-| Other | `other` | A miss within 1 minute |
-
-On the author's computer, 4143 calls from 11-17 to 11-24: with less than 30 seconds between calls, Gemini hit the cache 90%–95% of the time; after 2–5 minutes, 59% of Hydrogen calls and 41% of Carbon calls missed completely. In those 7 days, misses cost about $161 extra, 39% of the total.
+- HUD only: turn off "中文界面" (Chinese UI) in the plugin panel. Translation only: turn off "显示用量状态栏" (show usage status bar).
+- Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between Chinese and English at any time.
+- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. You can view and clear it under "高级" (Advanced) in the plugin panel. To help with the dictionary, paste entries from it into an issue.
+- Some descriptions on the settings page come from the Antigravity backend. When the backend changes them, they show in English until the dictionary catches up.
 
 ## Updates
 
