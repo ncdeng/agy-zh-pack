@@ -21,6 +21,12 @@ export function cut(rel, from, to) {
 }
 export const cutInject = (from, to) => cut('inject.mjs', from, to);
 
+// 截出来求值的代码里会用到说明文字的 say(英文, 中文)（v2.0.32）：它定义在截取范围外，这里给一个全局的，默认用中文；
+// 要看英文写法的测试用 sayEn(fn) 包一下
+let sayZh = true;
+globalThis.say = (en, zh) => (sayZh ? zh : en);
+export const sayEn = (fn) => { sayZh = false; try { return fn(); } finally { sayZh = true; } };
+
 export const near = (a, b, eps = 1e-4) => Math.abs(a - b) < eps;
 export const T = (s) => new Date(s).getTime(); // 不带时区的写法按本地时间
 export const H = 3600e3;

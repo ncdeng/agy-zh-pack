@@ -28,10 +28,10 @@ A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, rig
 - **Daily usage panel**: cost for 7 days, 30 days or all history, tokens and quota per day, every call in detail, and output speed per model.
 - **agy CLI included**: CLI calls count toward cost, call details and quota estimates.
 - **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
-- **Signed updates**: click "更新" (Update) in the plugin panel; the plugin checks the author's signature and every file before it installs. The dictionary and prices update online every 6 hours.
+- **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. The dictionary and prices update online every 6 hours.
 - **Optional Chinese UI**: menus, settings, buttons, hints and the Swarm panel in Simplified Chinese, with nearly 4000 dictionary entries. Conversations, code and file names stay as they are.
 
-The HUD and the daily usage panel are in English. Their tooltips, the plugin panel and the installer prompts are in Chinese; this README gives the English meaning of each label.
+The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer prompts are in Chinese; this README explains them.
 
 ## Preview
 
@@ -46,7 +46,7 @@ The HUD and the daily usage panel are in English. Their tooltips, the plugin pan
   </tr>
   <tr>
     <td valign="top"><img src="docs/images/usage.png" alt="Daily usage panel" width="100%"><p>Cost per day, colored by model. The bottom lines show the extra cost of cache misses, the projected use of each quota, and what the full quota is worth. Click a row to see every call of that day.</p></td>
-    <td valign="top"><img src="docs/images/panel-today.png" alt="Today and the last 7 days in the plugin panel" width="100%"><p>Today's cost, quota, speed and cache. A tile turns yellow when something is off.</p></td>
+    <td valign="top"><img src="docs/images/panel-today-en.png" alt="Today and the last 7 days in the plugin panel" width="100%"><p>Today's cost, quota, speed and cache. A tile turns yellow when something is off.</p></td>
   </tr>
 </table>
 
@@ -82,8 +82,8 @@ The line downloads the newest plugin files and installer, and checks the author'
 
 After the install, open **agy-zh** from the "Plugins" menu at the top right of Antigravity.
 
-- The Chinese UI turns on by itself only when the system language is Chinese. In other languages the interface stays in English. You can change this at any time with the "中文界面" (Chinese UI) switch in this panel. Upgrades keep the current setting.
-- To get a new version later, click "更新" (Update) in this panel.
+- The Chinese UI turns on by itself only when the system language is Chinese. In other languages the interface stays in English. You can change this at any time with the "Chinese UI" switch in this panel. Upgrades keep the current setting.
+- To get a new version later, click "Update" in this panel.
 
 <details>
 <summary>Install from the zip package</summary>
@@ -123,9 +123,9 @@ The HUD is this status bar above the input box.
 | | `41% · Thu 09:41 · ↓3%` | Weekly quota: used share, reset time, and how far ahead (↑) or behind (↓) an even pace |
 | Subagent | `├ worker · Swarm Worker (rev-neon) … ● 9m37s` | One line per subagent: type and task, model, context, hit rate, cost, and state (run time, `waiting` or `✓ done`) |
 
-You can turn off each item under "显示 → 状态栏显示哪些项" (Display → Status bar items) in the plugin panel. All items are shown by default. An item that is turned off is also hidden in the subagent rows.
+You can turn off each item under "Display → Items shown in the status bar" in the plugin panel. All items are shown by default. An item that is turned off is also hidden in the subagent rows.
 
-The text of the status bar and the daily usage panel is in English by default. To get Chinese, choose "中文" under "显示 → 状态栏和面板语言" (Display → Status bar and panel language) in the plugin panel, or click "中文" on the `theme` page of the daily usage panel. Model names, `tok/s` and `TTFT` stay the same. Tooltips are in Chinese in both modes. This switch affects only the status bar and the panels. "中文界面" (Chinese UI) is a separate switch for the Antigravity interface itself.
+The text of the status bar and the daily usage panel is in English by default. To get Chinese, choose "中文" under "Display → Status bar and panel language" in the plugin panel, or click "中文" on the `theme` page of the daily usage panel. Model names, `tok/s` and `TTFT` stay the same. Tooltips and the plugin panel are in English unless you choose "中文" here, turn on the Chinese UI, or use a Chinese system. "Chinese UI" is a separate switch for the Antigravity interface itself.
 
 ## Look
 
@@ -143,8 +143,8 @@ Click `theme` at the top right of the daily usage panel. Changes apply at once, 
 | Per-item icon | Each item has one alternative icon, for example a three-step gauge for output speed | Default icons |
 | Language | `English`, `中文` (text of the status bar and this panel) | `English` |
 
-- You can also change the palette under "显示 → 配色" (Display → Palette) in the plugin panel. The status bar, the daily usage panel and the plugin panel share one palette.
-- "自定义…" (Custom) lets you change 4 main colors: cost, 5h quota, weekly quota, and alert / over quota. Light and dark themes are stored separately. Click "还原成 <palette>" (Restore) or any palette to go back to its colors.
+- You can also change the palette under "Display → Palette" in the plugin panel. The status bar, the daily usage panel and the plugin panel share one palette.
+- "Custom…" lets you change 4 main colors: cost, 5h quota, weekly quota, and alert / over quota. Light and dark themes are stored separately. Click "Revert to <palette>" or any palette to go back to its colors.
 - Cometix is the default palette of this project. Its name and look come from the cometix preset of ccline; its colors are based on Catppuccin.
 
 ## Quota estimates
@@ -205,7 +205,7 @@ After the install, the plugin backfills earlier days from the local conversation
 
 ## Plugin panel
 
-<img src="docs/images/panel.png" alt="Plugin panel" width="420">
+<img src="docs/images/panel-en.png" alt="Plugin panel" width="420">
 
 | Section | Content |
 |---|---|
@@ -214,7 +214,7 @@ After the install, the plugin backfills earlier days from the local conversation
 | Current conversation | Total cost, context, compactions, cache hit rate |
 | Last 7 days | Switch between cost per day (click a bar for that day's calls) and output speed per hour |
 | Display | Chinese UI and status bar switches; status bar and panel language; status bar items; palette |
-| Updates and startup | Plugin version and "检查" (Check); online dictionary and prices; what to do without the debugging port |
+| Updates and startup | Plugin version and "Check"; online dictionary and prices; what to do without the debugging port |
 | Advanced | Running state, file and signature check, memory, untranslated UI text |
 
 ## Cost
@@ -251,9 +251,9 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 | Names you or others chose | Conversation titles, project names, files and paths, branches and MCP server names are not translated |
 | Single words with more than one meaning | For example Plan, Type and Space stay in English |
 
-- HUD only: turn off "中文界面" (Chinese UI) in the plugin panel. Translation only: turn off "显示用量状态栏" (show usage status bar).
+- HUD only: turn off "Chinese UI" in the plugin panel. Translation only: turn off "Show usage status bar".
 - Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between Chinese and English at any time.
-- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. You can view and clear it under "高级" (Advanced) in the plugin panel. To help with the dictionary, paste entries from it into an issue.
+- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. You can view and clear it under "Advanced" in the plugin panel. To help with the dictionary, paste entries from it into an issue.
 - Some descriptions on the settings page come from the Antigravity backend. When the backend changes them, they show in English until the dictionary catches up.
 
 ## Updates
@@ -263,9 +263,9 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 - Downloads use Antigravity's own network and proxy settings, without cookies. When no Antigravity window is connected, the plugin downloads by itself.
 - Dictionary entries are inserted as text only; prices are used as numbers only. Files with a bad format, 20% fewer entries, or out-of-range prices are not used.
 - Online entries override bundled entries with the same key.
-- Set "词典和价格" (Dictionary and prices) to "关闭" (Off) in the plugin panel to stop all of this, including the new-version check.
+- Set "Dictionary and prices" to "Off" in the plugin panel to stop all of this, including the new-version check.
 
-**New versions** install only when you click "更新" (Update):
+**New versions** install only when you click "Update":
 
 1. Download that version's signed manifest `plugin-manifest.json` and check its Ed25519 signature with the public key in the plugin.
 2. Download each file and check its sha256 and size.
@@ -321,7 +321,7 @@ Files in the data folder:
 - No conversation content is stored. For the account, only the masked email and an ID (a hash of the email) are stored. To know when you switched accounts, the plugin reads the sign-in lines in the agy CLI logs; the email is used only to compute the ID.
 - Updates replace the plugin folder; the data folder stays.
 - Conversation databases, quotas and the account are read only. Nothing sent to Google is changed.
-- Network access has three uses only: the icon font from Google Fonts; online dictionary and prices; downloading a new version when you click "更新".
+- Network access has three uses only: the icon font from Google Fonts; online dictionary and prices; downloading a new version when you click "Update".
 - The plugin panel API listens only on `127.0.0.1` and needs the token that Antigravity gives it.
 
 ## Risks

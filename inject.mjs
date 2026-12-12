@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { chooseSource } from './lib/remote-source.mjs';
 import { r4, samePeriod, noteQuota, recordReset, replayFromSamples, BLIP_USE } from './lib/quota.mjs';
 import { parseLogins, accountSpans } from './lib/accounts.mjs';
+import { say } from './lib/lang.mjs';
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -195,7 +196,7 @@ const EMPTY = { dict: null, rules: [] };
 
 // 传给状态栏的参数。costDay：今天花费的账本（见下面“今天花费的账本”）；history：最近 31 天的用量（见“每天用量历史”）。
 function barConfig() {
-  return { costDay: readCostBook(), history: recentHistory(), look: readLook(), remote: remoteForPage(), barOff: !barOn() };
+  return { costDay: readCostBook(), history: recentHistory(), look: readLook(), remote: remoteForPage(), barOff: !barOn(), tipZh: tipZh() };
 }
 // 插件面板的两个开关（v2.0.15，存在 look.json）：中文界面、显示状态栏
 // 中文界面（look.json 的 zh）：'on' / 'off' 是用户选的；'auto' 跟随系统语言，只有新装的才写（见 initLook，2026-12-12）；没有这一项 = 开（以前装的，保持原样）
@@ -205,14 +206,19 @@ const zhOn = () => { const v = (readLook() || {}).zh; return v === 'auto' ? sysZ
 let pageLangs = []; // 连上第一个窗口时读一次（见 readPageLangs）
 const sysZh = () => [Intl.DateTimeFormat().resolvedOptions().locale, ...pageLangs].some((l) => /^zh\b/i.test(String(l)));
 async function readPageLangs(send) {
-  if ((readLook() || {}).zh !== 'auto' || sysZh()) return; // 用户选过，或者已经认出是中文：不用问页面
+  const auto = (readLook() || {}).zh === 'auto';
+  if (sysZh() || (!auto && tipZh())) return; // 已经认出是中文，或者用户选过、不用再看系统语言：不用问页面
   try {
     const r = await send('Runtime.evaluate', { expression: 'JSON.stringify(navigator.languages || [navigator.language])', returnByValue: true });
     const l = JSON.parse(r.result.value);
     if (Array.isArray(l)) pageLangs = l.slice(0, 20).map((x) => String(x).slice(0, 20));
-    log(`chinese ui follows the system language: ${sysZh() ? 'on' : 'off'} (${[Intl.DateTimeFormat().resolvedOptions().locale, ...pageLangs].join(', ')})`);
+    log(`${auto ? 'chinese ui follows' : 'tooltips follow'} the system language: ${sysZh() ? (auto ? 'on' : 'chinese') : (auto ? 'off' : 'english')} (${[Intl.DateTimeFormat().resolvedOptions().locale, ...pageLangs].join(', ')})`);
   } catch {}
 }
+// 说明文字（悬停说明、插件面板、弹框、报错）用中文还是英文（v2.0.32）：状态栏文字选了中文、开着中文界面、系统语言是中文，
+// 有一个成立就用中文，都不成立用英文。所以中文用户什么都不用设，状态栏标签是英文时悬停说明照样是中文
+const tipZh = () => (readLook() || {}).plang === 'zh' || zhOn() || sysZh();
+globalThis.__agyTipZh = tipZh; // lib/lang.mjs 的 say() 从这里取
 const barOn = () => (readLook() || {}).statusbar !== 'off';
 // 关汉化时先把译文换回原文（setPaused），再停掉翻译器（disable 只停、不换回）
 const I18N_OFF_JS = 'window.__agyI18n && (window.__agyI18n.setPaused && window.__agyI18n.setPaused(true, true), window.__agyI18n.disable());';
@@ -1446,11 +1452,11 @@ function readCheckpoint(conv) {
   for (const n of ['transcript_full.jsonl', 'transcript.jsonl']) {
     try { text = fs.readFileSync(path.join(dir, n), 'utf8'); file = n; break; } catch {}
   }
-  if (!text) return { conv, err: '这个对话没有日志文件（' + dir + '）' };
+  if (!text) return { conv, err: say('No log file for this conversation (' + dir + ')', '这个对话没有日志文件（' + dir + '）') };
   const lines = text.split('\n').filter((l) => l.includes('"type":"CHECKPOINT"'));
-  if (!lines.length) return { conv, err: '这个对话的日志里还没有压缩记录（压缩刚发生时，日志可能晚几秒才写进去）' };
+  if (!lines.length) return { conv, err: say('No compaction record in this conversation\'s log yet (right after a compaction, the log may take a few seconds to be written)', '这个对话的日志里还没有压缩记录（压缩刚发生时，日志可能晚几秒才写进去）') };
   let o;
-  try { o = JSON.parse(lines[lines.length - 1]); } catch { return { conv, err: '日志里的压缩记录读不出来' }; }
+  try { o = JSON.parse(lines[lines.length - 1]); } catch { return { conv, err: say('Could not read the compaction record in the log', '日志里的压缩记录读不出来') }; }
   const c = String(o.content || '');
   const a = c.indexOf('<summary>'), b = c.indexOf('</summary>');
   const before = a >= 0 ? c.slice(0, a) : c;
@@ -1530,7 +1536,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.31';
+const PACK_VERSION = '2.0.32';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1801,6 +1807,7 @@ function connect(target) {
       // 刷新后由 rebindOnLoad 重新挂。加不上时，调用明细的 CLI 部分靠 syncCost 每 30 秒看页面的 S.cliWant 补答
       try { await send('Runtime.addBinding', { name: ASK_BINDING }); } catch {}
       await readPageLangs(send);
+      tipWas = tipZh();
       await apply(sess);
       log(`injected into ${target.id.slice(0, 8)} ${target.url.slice(0, 60)}`);
       await maybeReload(sess, target);
@@ -1973,7 +1980,8 @@ function watchDebugPortMac() {
       if (notified.has(pid)) continue;
       notified.add(pid);
       log(`Antigravity pid=${pid} was started without --remote-debugging-port, showing a macOS notification`);
-      const script = 'display notification "这次 Antigravity 启动时没带调试端口参数，请关闭后使用 macos/launch-agy.command 重新打开。" with title "Antigravity 汉化暂时没生效"';
+      const script = say('display notification "Antigravity was started without the debug port flag. Quit it and reopen it with macos/launch-agy.command." with title "agy-zh is not active"',
+        'display notification "这次 Antigravity 启动时没带调试端口参数，请关闭后使用 macos/launch-agy.command 重新打开。" with title "Antigravity 汉化暂时没生效"');
       spawn('osascript', ['-e', script], { detached: true, stdio: 'ignore' }).unref();
     }
   });
@@ -1998,8 +2006,9 @@ function watchDebugPort() {
       if (PLUGIN || !m || notified.has(m[1])) continue; // 插件模式：由 sidecar 弹框（lib/relaunch.mjs）
       notified.add(m[1]);
       log(`Antigravity pid=${m[1]} was started without --remote-debugging-port, showing a notification`);
-      spawn('powershell.exe', psArgs('-Mode', 'notify', '-Title', 'Antigravity 汉化暂时没生效',
-        '-Text', '这次 Antigravity 启动时没带调试端口参数（多半是刚自动更新过）。关掉 Antigravity，再从开始菜单或桌面图标打开一次就好。'),
+      spawn('powershell.exe', psArgs('-Mode', 'notify', '-Title', say('agy-zh is not active', 'Antigravity 汉化暂时没生效'),
+        '-Text', say('Antigravity was started without the debug port flag (probably right after an automatic update). Quit Antigravity, then open it again from the Start menu or the desktop icon.',
+          '这次 Antigravity 启动时没带调试端口参数（多半是刚自动更新过）。关掉 Antigravity，再从开始菜单或桌面图标打开一次就好。')),
       { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     }
   });
@@ -2234,7 +2243,17 @@ function setLookFlag(key, on, what) {
   saveLook({ ...l, [key]: on ? 'on' : 'off', at: Date.now() });
   log(`${what} ${on ? 'on' : 'off'}`);
   for (const s of sessions.values()) apply(s).catch(() => {});
+  tipWas = tipZh();
   if (key === 'zh') applyFrames();
+}
+// 说明文字的语言变了（见 tipZh）：页面脚本里有些表是注入时就算好的，重新注入一次才会跟着换
+let tipWas; // 连上窗口、注入之前记一次（见 connect）
+function tipLangMoved() {
+  const v = tipZh();
+  if (v === tipWas) return false;
+  tipWas = v;
+  for (const s of sessions.values()) apply(s).catch(() => {});
+  return true;
 }
 // 把 look.json 推给所有窗口（S.setLook(look, true)），并更新登记给刷新后页面的脚本（见 reRegister）
 async function pushLook() {
@@ -2245,6 +2264,7 @@ async function pushLook() {
       await reRegister(s);
     } catch {}
   }
+  tipLangMoved();
   panelSnap.at = 0; // 插件面板下次取数时重新读快照（配色、样式表指纹变了）
 }
 // 插件面板的“配色”（v2.0.18）：和状态栏、每日用量面板共用 look.json 的 pal；取值由页面的 cleanLook 校验，这里只限长度。
@@ -2296,7 +2316,7 @@ globalThis.__agyZh = {
     windows: sessions.size, noWindow: noWindowFound(), port: { ...portState, file: PORT_FILE },
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
-    zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(),
+    zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(), lang: tipZh() ? 'zh' : 'en',
   }),
   // 插件面板（v2.0.15）：状态栏那边的数、打开每日用量面板、两个开关
   panelData,

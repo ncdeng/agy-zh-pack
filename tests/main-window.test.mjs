@@ -104,6 +104,6 @@ test('认不出窗口时：轮询会查新版本，面板不再显示“一切�
   assert.match(tick, /PLUGIN && noWindowMs\(\) >= NO_WINDOW_MS/);
   assert.match(tick, /!isMainWindow\(t\)\) continue;/);
   const panel = read('lib/panel.mjs');
-  assert.match(panel, /st\.noWindow \? \['bad', '没认出窗口'\]/);
+  assert.match(panel, /st\.noWindow \? \['bad', say\('[^']+', '没认出窗口'\)\]/);
   assert.match(panel, /没认出 Antigravity 的主窗口/);
 });
