@@ -4902,10 +4902,9 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     out.today = { usd: +rec.usd || 0, convs: +rec.convs || 0, calls: (tc.calls || 0) + ((rec.cli && rec.cli.calls) || 0), cliUsd: (rec.cli && rec.cli.usd) || 0 };
     const main = root ? S.agents.get(root) : null;
     const key = modelKey(main && main.last) || selectedKey() || (selectedFamily() || {}).key;
-    out.quota = [];
     const fam = shownFam(key);
-    const famName = (f) => (GROUPS.find(([p]) => p === f) || [, ''])[1];
-    for (const { b } of famBuckets(fam)) {
+    const famName = (f) => (f === '3p' ? 'Claude/GPT' : 'Gemini');
+    const quotaRec = (f, b, withCost) => {
       const weekly = b.window === 'weekly';
       const reset = tms(b.resetTime);
       const span = weekly ? WEEK_MS : 5 * 3600e3;
@@ -4917,21 +4916,21 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
       if (weekly) {
         const e = weekEst(b.bucketId);
         if (e) est = { proj: e.proj, fullAt: e.fullAt, rough: !!e.rough, basis: e.basis };
-        const c = weekCap(fam, { used, reset });
+        const c = withCost && weekCap(f, { used, reset });
         // pending（2026-12-07）：数字还会变（刚启动、agy CLI 的数据还没到齐，见 cycleCost 的 exact），插件面板上标“统计中”
         if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false, mix: c.mix || '' };
       } else {
         est = est5h(used, reset, span);
-        const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
+        const c = withCost && cap5(f, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
         if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, mix: c.mix || '' };
       }
-      out.quota.push({ group: famName(fam), weekly, used,
-        reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost });
-    }
-    // 另一组额度：只在插件面板的额度格子下面写一行小字，状态栏不放（2026-12-13）
+      return { group: famName(f), weekly, used,
+        reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost };
+    };
+    out.quota = famBuckets(fam).map(({ b }) => quotaRec(fam, b, true));
+    // 另一组额度：只在插件面板四个格子下面占一条，状态栏不放（2026-12-13）。不算花费
     const other = fam === 'gemini' ? '3p' : 'gemini';
-    const rest = famBuckets(other).map(({ b }) => ({ weekly: b.window === 'weekly', used: Math.max(0, Math.min(1, 1 - Number(b.remainingFraction))) }));
-    out.quotaOther = rest.length ? { group: famName(other), items: rest } : null;
+    out.quotaOther = famBuckets(other).map(({ b }) => quotaRec(other, b, false));
     out.week = lastDays(7).reverse().map((d) => ({ day: d, usd: +((d === nm ? rec : dayRecord(d)) || {}).usd || 0 }));
     // 配色（v2.0.18）：插件面板和状态栏共用一个配色；pals 是每套配色给面板用的颜色，custom 是自定义的 4 个主色（look.colors）
     out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [], plang: S.look.plang || 'en', quotaNum: S.look.quotaNum };

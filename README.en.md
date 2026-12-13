@@ -156,7 +156,7 @@ The `theme` page of the daily usage panel has two quota options:
 - Quota source: follows the model by default. Pick Gemini when you use an external API model, and the HUD keeps showing your Gemini 5h and weekly limits. Only Antigravity limits are shown, not external API balances.
 - Quota number: used (default) or left. The Antigravity UI shows what is left.
 
-The other quota group is on the last line of the quota tile in the plugin panel.
+The HUD shows one quota group at a time. The other group (for example Claude/GPT) is in the Today card of the plugin panel.
 
 At the bottom of the daily usage panel, one line per quota, for example:
 

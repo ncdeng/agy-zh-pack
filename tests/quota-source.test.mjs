@@ -9,7 +9,7 @@ const cleanLook = new Function('ICON_ITEMS', bar('  const LOOK_DEFAULT =', '  { 
 const groups = bar('  const GROUPS = ', '; // 额度分组') + ';';
 const selection = bar('  // 这个模型用哪一组额度', '  // ---------- 费用：最近一次调用');
 const pieces = bar('  const quotaPieces =', '  // 按 0 宽排的项');
-const snapshot = bar('    out.quota = [];', '    out.week = lastDays');
+const snapshot = bar('    const fam = shownFam(key);', '    out.week = lastDays');
 
 // 同一份合成数据喂给状态栏和插件面板。故意把周额度放在 5h 前面
 function fixture(look) {
@@ -27,7 +27,7 @@ function fixture(look) {
     const seg = (kind, icon, parts, tip, color) => ({ text: parts.filter((x) => typeof x === 'string' && x).join(' '), bar: (parts.find((x) => x && x.bar != null) || {}).bar, tip, color });
     const familyQuota = () => ({ remainingFraction: 0.42 }), out = {};
     ${groups}\n${selection}\n${pieces}\n${snapshot}
-    return { hud: quotaPieces(key), panel: out.quota.map((q) => [q.group, q.weekly ? 'w' : '5h', Math.round(100 * q.used)]), other: out.quotaOther };
+    return { hud: quotaPieces(key), panel: out.quota.map((q) => [q.group, q.weekly ? 'w' : '5h', Math.round(100 * q.used)]), other: out.quotaOther.map((q) => [q.group, q.weekly ? 'w' : '5h', Math.round(100 * q.used)]) };
   `);
   return { S, buckets, show: (key) => run(S, key) };
 }
@@ -52,10 +52,11 @@ test('另一组额度只交给插件面板，状态栏上没有；另一组没�
   const { show, buckets } = fixture({});
   const r = show('gem');
   assert.equal(r.hud.length, 2);
-  assert.deepEqual(r.other, { group: 'Claude', items: [{ weekly: false, used: 0 }, { weekly: true, used: 0 }] });
-  assert.equal(show('api').other.group, 'Gemini');
+  assert.deepEqual(r.other, [['Claude/GPT', '5h', 0], ['Claude/GPT', 'w', 0]]);
+  assert.deepEqual(show('api').other, [['Gemini', '5h', 82], ['Gemini', 'w', 26]]);
+  assert.equal(show('api').panel[0][0], 'Claude/GPT');
   for (const b of buckets) if (b.bucketId.startsWith('3p-')) b.disabled = true;
-  assert.equal(show('gem').other, null);
+  assert.deepEqual(show('gem').other, []);
 });
 
 test('额度数字选剩余：数字和进度条都反过来，颜色照样按已用算，悬停两个数都写', () => {
@@ -79,7 +80,7 @@ test('箭头跟着数字：用得比匀速快时，写已用是 ↑，写剩余�
 test('没有目标额度时：固定 Gemini 不拿当前模型的额度顶替；跟随模型退回单模型额度，也分已用和剩余', () => {
   const { S, show } = fixture({ quotaSource: 'gemini' });
   S.quota = null;
-  assert.deepEqual(show('api'), { hud: [], panel: [], other: null });
+  assert.deepEqual(show('api'), { hud: [], panel: [], other: [] });
   S.look = cleanLook({});
   assert.deepEqual(texts(show('api')), ['58%']);
   S.look = cleanLook({ quotaNum: 'left' });

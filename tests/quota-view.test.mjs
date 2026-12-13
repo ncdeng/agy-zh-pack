@@ -12,7 +12,7 @@ function tileFn() {
   const line = (start) => { const l = page.split('\n').find((x) => x.startsWith(start)); if (!l) throw Error('网页里找不到 ' + start); return l; };
   const body = page.slice(page.indexOf('const quotaTile = '), page.indexOf('function render(o) {'));
   const helpers = ['const esc = ', 'const pad = ', 'const when = ', 'const WD = ', 'const resetText = ', 'const leftText = ', 'const usd = ', 'const pct = '].map(line).join('\n');
-  return new Function(helpers + '\n' + body + '\nreturn quotaTile;')();
+  return new Function(helpers + '\n' + body + '\nreturn Object.assign(quotaTile, { wide: quotaWide });')();
 }
 
 test('额度格子：实色是已用、浅色画到预计用到的位置，右边写“已用 → 预计”；下面按 5h / 周各一行写这个周期花了多少和推出的整个额度', () => {
@@ -110,21 +110,29 @@ test('额度格子写剩余（look.quotaNum = left，issue #12）：整段颜色
   const quotaTile = tileFn();
   const now = Date.now();
   const q = (used, proj, o) => ({ group: 'Gemini', weekly: false, used, reset: now + H, timePct: 0.73, est: proj ? { proj, fullAt: 0, rough: false, basis: '' } : null, cost: null, ...o });
-  const a = quotaTile([q(0.18, 0.48)], null, true);
+  const a = quotaTile([q(0.18, 0.48)], true);
   assert.match(a, /Gemini 剩余额度/);
   assert.match(a, /<i class="proj" style="width:82%;background:var\(--q5\)"><\/i><i style="width:52%;background:var\(--q5\)"><\/i><b style="left:27%"><\/b>/);
   assert.match(a, /82% <em>→ 52%<\/em>/);
-  const over = quotaTile([q(0.46, 1.31, { est: { proj: 1.31, fullAt: now + H / 2, rough: false, basis: '' } })], null, true);
+  const over = quotaTile([q(0.46, 1.31, { est: { proj: 1.31, fullAt: now + H / 2, rough: false, basis: '' } })], true);
   assert.match(over, /<i class="proj over" style="width:54%;[^>]*><\/i><i style="width:0%;/);
   assert.match(over, /54% <em class="over">→ 用完<\/em>/);
-  assert.match(quotaTile([q(0.3, 0)], null, true), /<div class="qbar"><i style="width:70%;/);
+  assert.match(quotaTile([q(0.3, 0)], true), /<div class="qbar"><i style="width:70%;/);
 });
 
-test('额度格子最后一行写另一组额度，只写百分比；没有另一组就不写', () => {
-  const quotaTile = tileFn();
-  const me = [{ group: 'Gemini', weekly: false, used: 0.18, reset: 0, timePct: null, est: null, cost: null }];
-  const other = { group: 'Claude', items: [{ weekly: false, used: 0 }, { weekly: true, used: 0.185 }] };
-  assert.match(quotaTile(me, other, false), /<div class="s">Claude 5h 0% · 周 19%<\/div><\/div>$/);
-  assert.match(quotaTile(me, other, true), /<div class="s">Claude 5h 100% · 周 81%<\/div><\/div>$/);
-  assert.doesNotMatch(quotaTile(me, null, false), /class="s"/);
+test('另一组额度（Claude/GPT）占一条，5h 和周并排，画法和额度格子一样；没用过的不画时间竖线；没有数据就不画', () => {
+  const wide = tileFn().wide;
+  const now = Date.now();
+  const q = (weekly, used, est) => ({ group: 'Claude/GPT', weekly, used, reset: now + (weekly ? 100 : 2) * H, timePct: 0.4, est: est || null, cost: null });
+  const a = wide([q(false, 0, { proj: 0.5, fullAt: 0 }), q(true, 0.185)], false);
+  assert.match(a, /^<div class="tile wide" title="周 [^"]*重置"><div class="k">Claude\/GPT 额度<\/div><div class="q2 pair">/);
+  assert.match(a, /<span>5h<\/span><div class="qbar"><i style="width:0%;background:var\(--q5\)"><\/i><\/div><b>0%<\/b>/);
+  assert.match(a, /<span>周<\/span><div class="qbar"><i style="width:19%;background:var\(--qw\)"><\/i><b style="left:40%"><\/b><\/div><b>19%<\/b>/);
+  const b = wide([q(false, 0), q(true, 0.6, { proj: 1.4, fullAt: now + 50 * H })], true);
+  assert.match(b, /Claude\/GPT 剩余额度/);
+  assert.match(b, /<b>100%<\/b>/);
+  assert.match(b, /40% <em class="over">→ 用完<\/em>/);
+  assert.match(b, /<div class="s bad">周 ≈.* 用完<\/div><\/div>$/);
+  assert.equal(wide([], false), '');
+  assert.equal(wide(undefined, false), '');
 });
