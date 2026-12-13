@@ -249,9 +249,9 @@ function initLook() {
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
-  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
-  // plang（v2.0.24，状态栏和面板的文字语言 en / zh）：旧版本的页面交来的外观里没有它，沿用文件里的
-  for (const k of ['zh', 'statusbar', 'plang']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
+  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
+  // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。
+  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
   if (pick.iconMap && typeof pick.iconMap === 'object') {

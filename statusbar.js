@@ -1253,7 +1253,7 @@ function agyStatusBar(CFG) {
     event: '日历', date_range: '日期范围', account_tree: '树形分支', person: '人像' };
   // 不能单独换的几个：[Material 名, unicode 字符]
   const ICON_FIXED = { check: ['check', '✓'], ctx: ['data_usage', '◔'], quota1: ['timelapse', '◔'] };
-  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [], plang: 'en' };
+  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [], plang: 'en', quotaSource: 'auto' };
   // 状态栏上可以单独关掉的项（2026-11-27，用户要的“每一项都能自己选显示不显示，默认全显示”），look.hide 是关掉的那些。
   // 在插件面板“显示 → 状态栏显示哪些项”里切换（lib/panel.mjs 的 BAR_ITEMS 和这里一一对应）。各项生成时标上 data-item（见 tag），
   // build 里把关掉的去掉（见 shownItem）。run = 主窗格的 running（子代理窗格里是它自己的状态）；subs = 子代理行整行，
@@ -1280,6 +1280,7 @@ function agyStatusBar(CFG) {
     icons: ['material', 'outline', 'unicode', 'off'],
     online: ['auto', 'off'], // v1.7：在线更新词典和价格（不是外观，但跟外观一起存、一起同步到各窗口）
     plang: ['en', 'zh'], // v2.0.24：状态栏和每日面板的文字语言（默认英文；中文版见 ZH_UI）
+    quotaSource: ['auto', 'gemini', '3p', 'both'],
   };
   const cleanLook = (o) => {
     const l = { ...LOOK_DEFAULT, iconMap: {}, hide: [] };
@@ -1506,20 +1507,32 @@ function agyStatusBar(CFG) {
     if (ms - Date.now() < WEEK_MS - 86400e3) return wdName(d.getDay()) + ' ' + hm;
     return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm;
   };
-  const quotaSegs = (key) => {
+  // 状态栏和插件面板共用，只切换显示的额度，不改变调用和费用归属。
+  const displayQuotas = (key) => {
     if (!S.quota || !Array.isArray(S.quota.groups)) return [];
-    // 2026-11-16：原来只看界面名，Orchestrator (Carbon/Argon) 被当成 Claude/GPT 组；改成先看 modelId（gemini-pro-orchestrator）
+    const source = S.look.quotaSource;
+    // Orchestrator 的界面名不含 Gemini，按 modelId 识别。
     const m = S.models.get(key) || {};
-    const label = m.label || '';
-    const fam = !label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(label) ? 'gemini-' : '3p-';
-    const list = [];
-    for (const g of S.quota.groups) {
-      for (const b of g.buckets || []) {
-        if (String(b.bucketId || '').startsWith(fam) && !b.disabled && Number(b.remainingFraction) >= 0) list.push({ g, b });
+    const auto = !m.label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(m.label) ? 'gemini' : '3p';
+    const selected = source === 'auto' ? auto : source;
+    const rows = [];
+    for (const [fam, name] of GROUPS) {
+      if (selected !== 'both' && selected !== fam) continue;
+      const label = fam === '3p' && source !== 'auto' ? 'Claude/GPT' : name;
+      const items = [];
+      for (const g of S.quota.groups) {
+        for (const b of g.buckets || []) {
+          if (!String(b.bucketId || '').startsWith(fam + '-') || b.disabled || b.remainingFraction == null || !(Number(b.remainingFraction) >= 0)) continue;
+          items.push({ g, b });
+        }
       }
+      items.sort((x, y) => (x.b.window === 'weekly') - (y.b.window === 'weekly'));
+      if (items.length) rows.push({ fam, label, items });
     }
-    list.sort((x, y) => (x.b.window === 'weekly') - (y.b.window === 'weekly')); // 5 小时在前
-    return list.map(({ g, b }) => {
+    return rows;
+  };
+  const quotaSegs = (key) => displayQuotas(key).flatMap(({ fam: grp, label, items }) =>
+    items.map(({ g, b }) => {
       const used = Math.max(0, Math.min(1, 1 - Number(b.remainingFraction)));
       const pct = Math.round(used * 100);
       const reset = tms(b.resetTime);
@@ -1527,6 +1540,7 @@ function agyStatusBar(CFG) {
       // 每周额度用自己的颜色变量 --k-quotaw（v2.0.18，自定义颜色里的“每周额度”），没自定义时等于 --k-quota，看起来和以前一样
       const k = pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : weekly ? 'quotaw' : 'quota';
       const pieces = [meter(used, k), pct + '%', reset > 0 ? fmtWhen(reset) : ''];
+      if (S.look.quotaSource !== 'auto') pieces.unshift(label);
       let paceText = '';
       if (weekly && reset > 0) {
         const elapsed = 1 - Math.max(0, Math.min(1, (reset - Date.now()) / WEEK_MS));
@@ -1537,7 +1551,6 @@ function agyStatusBar(CFG) {
         }
       }
       // 悬停（v2.0.18 精简）：一行一件事。5h 也写预估（est5h）和推出的 5h 限额（cap5），每周的写推出的周限额（weekCap）
-      const grp = fam.slice(0, -1);
       const est = weekly ? weekEst(b.bucketId) : reset > 0 ? est5h(used, reset, 5 * 3600e3) : null;
       const cap = weekly ? (reset > 0 ? weekCap(grp, { used, reset }) : null) : cap5(grp, used, reset);
       const lines = [say((g.displayName || '') + ' ' + (weekly ? 'weekly limit' : '5h limit') + ' · used ' + (used > 0 && used < 0.005 ? '<1' : pct) + '%', (g.displayName || '') + ' ' + (weekly ? '周额度' : '5h 额度') + ' · 已用 ' + (used > 0 && used < 0.005 ? '<1' : pct) + '%')];
@@ -1553,8 +1566,7 @@ function agyStatusBar(CFG) {
       if (S.account) lines.push(say('Account ' + S.account.m + (S.account.t ? ' (' + S.account.t + ')' : ''), '账号 ' + S.account.m + (S.account.t ? '（' + S.account.t + '）' : '')));
       const tip = lines.join('\n');
       return tag(weekly ? 'qw' : 'q5', seg('quota', ICON(weekly ? 'weekly' : 'h5'), pieces, tip, k));
-    });
-  };
+    }));
 
   // ---------- 费用：最近一次调用 + 这个对话累计（单价和算法见上面“费用估算”） ----------
   // 金额（2026-11-22 改）：状态栏、面板、表格统一写法——0 是 $0.00，不到 1 分是 <$0.01，不到 $100 两位小数，
@@ -3694,7 +3706,7 @@ function agyStatusBar(CFG) {
     back.addEventListener('click', () => { S.panelView = 'usage'; renderPanel(panel); });
     const reset = el('button', 'p-btn', 'reset');
     setTip(reset, say('Reset everything to defaults: Cometix / plain / thin / compact / filled icons / online updates on', '全部恢复默认：Cometix / plain / thin / compact / 实心图标 / 在线更新开'));
-    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT, plang: S.look.plang })); // 语言不算外观，重置不动它
+    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT, plang: S.look.plang, quotaSource: S.look.quotaSource })); // 重置外观时保留语言和额度来源
     const x = el('button', 'p-btn p-x', '×');
     setTip(x, say('Close (Esc)', '关闭（Esc）'));
     x.addEventListener('click', closePanel);
@@ -3736,6 +3748,14 @@ function agyStatusBar(CFG) {
       const b = el('button', 'p-btn' + (S.look.plang === v ? ' on' : ''), v === 'en' ? 'English' : '中文');
       setTip(b, v === 'en' ? say('English (default)', '英文（默认）') : say('Chinese: labels, weekdays and descriptions switch to Chinese; proper nouns and units like model names, tok/s and TTFT stay unchanged', '中文：标签、星期、说明句都换成中文；型号名、tok/s、TTFT 这些专名和单位不变'));
       b.addEventListener('click', () => S.setLook({ plang: v }));
+      return b;
+    })));
+    const sources = { auto: zs('Auto', '跟随模型'), gemini: 'Gemini', '3p': 'Claude/GPT', both: zs('Both', '两组') };
+    panel.append(row(zs('Quota source', '额度显示来源'), say('Antigravity limits shown in the status bar and plugin panel, not external API balances', '状态栏和插件面板显示的 Antigravity 额度，不是外部 API 余额'), LOOK_CHOICES.quotaSource.map((v) => {
+      const active = S.look.quotaSource === v;
+      const b = el('button', 'p-btn' + (active ? ' on' : ''), sources[v]);
+      b.setAttribute('aria-pressed', String(active));
+      b.addEventListener('click', () => S.setLook({ quotaSource: v }));
       return b;
     })));
     for (const [key, [lab, zh, names]] of Object.entries(OPT_INFO)) {
@@ -4125,7 +4145,7 @@ function agyStatusBar(CFG) {
   };
   const quotaPieces = (key) => {
     const qs = quotaSegs(key);
-    if (qs.length) return qs;
+    if (qs.length || S.look.quotaSource !== 'auto') return qs;
     const q = familyQuota(S.models.get(key)); // 拿不到 5h/每周额度时退回旧的单模型额度
     if (!q || q.remainingFraction === undefined) return [];
     const frac = Math.max(0, Math.min(1, Number(q.remainingFraction)));
@@ -4870,12 +4890,9 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     out.today = { usd: +rec.usd || 0, convs: +rec.convs || 0, calls: (tc.calls || 0) + ((rec.cli && rec.cli.calls) || 0), cliUsd: (rec.cli && rec.cli.usd) || 0 };
     const main = root ? S.agents.get(root) : null;
     const key = modelKey(main && main.last) || selectedKey() || (selectedFamily() || {}).key;
-    const m = S.models.get(key) || {};
-    const fam = !m.label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(m.label) ? 'gemini' : '3p';
     out.quota = [];
-    for (const g of (S.quota && S.quota.groups) || []) {
-      for (const b of g.buckets || []) {
-        if (!String(b.bucketId || '').startsWith(fam + '-') || b.disabled || !(Number(b.remainingFraction) >= 0)) continue;
+    for (const { fam, label, items } of displayQuotas(key)) {
+      for (const { b } of items) {
         const weekly = b.window === 'weekly';
         const reset = tms(b.resetTime);
         const span = weekly ? WEEK_MS : 5 * 3600e3;
@@ -4895,11 +4912,10 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
           const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
           if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, mix: c.mix || '' };
         }
-        out.quota.push({ group: (GROUPS.find(([p]) => p === fam) || [, ''])[1], weekly, used,
+        out.quota.push({ group: label, weekly, used,
           reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost });
       }
     }
-    out.quota.sort((a, b) => a.weekly - b.weekly);
     out.week = lastDays(7).reverse().map((d) => ({ day: d, usd: +((d === nm ? rec : dayRecord(d)) || {}).usd || 0 }));
     // 配色（v2.0.18）：插件面板和状态栏共用一个配色；pals 是每套配色给面板用的颜色，custom 是自定义的 4 个主色（look.colors）
     out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [], plang: S.look.plang || 'en' };

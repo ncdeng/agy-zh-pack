@@ -178,6 +178,6 @@ test('接线：插件面板的按钮 → ctx.zh.setPlang；Theme 页的按钮 �
   assert.match(read('inject.mjs'), /^\s+setPlang,$/m);
   const sb = read('statusbar.js').replace(/\r\n/g, '\n');
   assert.match(sb, /S\.setLook\(\{ plang: v \}\)/);
-  assert.match(sb, /S\.setLook\(\{ \.\.\.LOOK_DEFAULT, plang: S\.look\.plang \}\)/);
+  assert.match(sb, /S\.setLook\(\{ \.\.\.LOOK_DEFAULT, plang: S\.look\.plang, quotaSource: S\.look\.quotaSource \}\)/);
   assert.match(sb, /plang: S\.look\.plang \|\| 'en'/); // 给插件面板的快照
 });
