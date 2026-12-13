@@ -105,3 +105,26 @@ test('缓存没命中按原因分行：按多花的钱从多到少，次数和�
     '   1 次  $0.19  换了模型',
   ]);
 });
+
+test('额度格子写剩余（look.quotaNum = left，issue #12）：整段颜色是剩下的，浅色那段是预计还会用掉的；会用完时写“→ 用完”', () => {
+  const quotaTile = tileFn();
+  const now = Date.now();
+  const q = (used, proj, o) => ({ group: 'Gemini', weekly: false, used, reset: now + H, timePct: 0.73, est: proj ? { proj, fullAt: 0, rough: false, basis: '' } : null, cost: null, ...o });
+  const a = quotaTile([q(0.18, 0.48)], null, true);
+  assert.match(a, /Gemini 剩余额度/);
+  assert.match(a, /<i class="proj" style="width:82%;background:var\(--q5\)"><\/i><i style="width:52%;background:var\(--q5\)"><\/i><b style="left:27%"><\/b>/);
+  assert.match(a, /82% <em>→ 52%<\/em>/);
+  const over = quotaTile([q(0.46, 1.31, { est: { proj: 1.31, fullAt: now + H / 2, rough: false, basis: '' } })], null, true);
+  assert.match(over, /<i class="proj over" style="width:54%;[^>]*><\/i><i style="width:0%;/);
+  assert.match(over, /54% <em class="over">→ 用完<\/em>/);
+  assert.match(quotaTile([q(0.3, 0)], null, true), /<div class="qbar"><i style="width:70%;/);
+});
+
+test('额度格子最后一行写另一组额度，只写百分比；没有另一组就不写', () => {
+  const quotaTile = tileFn();
+  const me = [{ group: 'Gemini', weekly: false, used: 0.18, reset: 0, timePct: null, est: null, cost: null }];
+  const other = { group: 'Claude', items: [{ weekly: false, used: 0 }, { weekly: true, used: 0.185 }] };
+  assert.match(quotaTile(me, other, false), /<div class="s">Claude 5h 0% · 周 19%<\/div><\/div>$/);
+  assert.match(quotaTile(me, other, true), /<div class="s">Claude 5h 100% · 周 81%<\/div><\/div>$/);
+  assert.doesNotMatch(quotaTile(me, null, false), /class="s"/);
+});

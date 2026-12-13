@@ -227,7 +227,7 @@ const I18N_OFF_JS = 'window.__agyI18n && (window.__agyI18n.setPaused && window._
 // look.json：{ pal 配色, skin 外形, bar 进度条, dense 信息密度, icons 图标整套（v1.5 是 true / false，v1.6 起是 material / outline / unicode / off）,
 //   iconMap 每一项单独选的图标（v1.6 加）, at 选择时间 }。
 // 用户在每日用量面板的 Theme 页里选，页面记在 window.__agyStats.lookPick（页面的本地存储按端口分开，每次启动都换端口，存不住）；
-// 注入程序每 30 秒读回来存进这个文件，再推给其他窗口（S.setLook(look, true)）；新注入时通过 CFG.look 交给状态栏。
+// 改完页面马上来叫（onPageAsk 的 look），注入程序读回来存进这个文件（叫不到时每 30 秒读一次），再推给其他窗口（S.setLook(look, true)）；新注入时通过 CFG.look 交给状态栏。
 // 选项的取值由状态栏校验（cleanLook），这里只挑出这几个字段、限制长度。
 const LOOK_FILE = path.join(DATA, 'look.json');
 let lookCache;
@@ -249,9 +249,9 @@ function initLook() {
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
-  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
+  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
   // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。
-  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
+  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
   if (pick.iconMap && typeof pick.iconMap === 'object') {
@@ -435,21 +435,25 @@ async function syncCost() {
     } catch { /* 窗口刚关或还没注入：下次再读 */ }
   }
   if (any) updateHistory(readCostBook(), quotaBuckets(quota), quotaAcct(quota), quota && quota.at);
-  // 某个窗口里换了外观：存下来，马上推给其他窗口，并更新登记给刷新后页面的脚本（见 reRegister）
-  if (pick && pick.at > ((look && look.at) || 0)) {
-    const wasOn = onlineOn();
-    saveLook(pick);
-    const nowOn = onlineOn();
-    if (wasOn !== nowOn) { // 在线更新开关变了：自带词典 / 合并词典换一下，状态栏的在线价格也跟着换
-      log(`online updates ${nowOn ? 'on' : 'off'}`);
-      mergedCache = null;
-      if (nowOn) remoteNextAt = Date.now() + 3000;
-      for (const s of sessions.values()) apply(s).catch(() => {});
-      applyFrames();
-      return;
-    }
-    await pushLook();
+  await takeLook(pick);
+}
+// 某个窗口里换了外观：存下来，马上推给其他窗口，并更新登记给刷新后页面的脚本（见 reRegister）。
+// 页面改完会马上来叫（onPageAsk 的 look）；叫不到时靠 syncCost 每 30 秒读一次
+async function takeLook(pick) {
+  const look = readLook();
+  if (!pick || !(pick.at > ((look && look.at) || 0))) return;
+  const wasOn = onlineOn();
+  saveLook(pick);
+  const nowOn = onlineOn();
+  if (wasOn !== nowOn) { // 在线更新开关变了：自带词典 / 合并词典换一下，状态栏的在线价格也跟着换
+    log(`online updates ${nowOn ? 'on' : 'off'}`);
+    mergedCache = null;
+    if (nowOn) remoteNextAt = Date.now() + 3000;
+    for (const s of sessions.values()) apply(s).catch(() => {});
+    applyFrames();
+    return;
   }
+  await pushLook();
 }
 
 // ---------- 没翻译的界面文字（v2.0.7 加） ----------
@@ -1438,6 +1442,13 @@ async function onPageAsk(sess, payload) {
   } else if (q && q.t === 'english') {
     // 某个窗口或插件框架里按了 Ctrl+Alt+E（v2.0.8）：别的窗口和框架跟着切，不再弹提示
     await setEnglishAll(!!q.on, sess, true);
+    return;
+  } else if (q && q.t === 'look') {
+    // 外观刚改过：只拿信号，内容从页面读（通道里的字数有上限）
+    try {
+      const r = await sess.send('Runtime.evaluate', { expression: 'JSON.stringify((window.__agyStats && window.__agyStats.lookPick) || null)', returnByValue: true });
+      await takeLook(JSON.parse(r.result.value));
+    } catch {}
     return;
   } else return;
   try { await sess.send('Runtime.evaluate', { expression: expr }); } catch {}

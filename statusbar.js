@@ -1253,7 +1253,7 @@ function agyStatusBar(CFG) {
     event: '日历', date_range: '日期范围', account_tree: '树形分支', person: '人像' };
   // 不能单独换的几个：[Material 名, unicode 字符]
   const ICON_FIXED = { check: ['check', '✓'], ctx: ['data_usage', '◔'], quota1: ['timelapse', '◔'] };
-  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [], plang: 'en', quotaSource: 'auto' };
+  const LOOK_DEFAULT = { pal: 'cometix', skin: 'plain', bar: 'thin', dense: 'compact', icons: 'material', iconMap: {}, online: 'auto', colors: null, hide: [], plang: 'en', quotaSource: 'auto', quotaNum: 'used' };
   // 状态栏上可以单独关掉的项（2026-11-27，用户要的“每一项都能自己选显示不显示，默认全显示”），look.hide 是关掉的那些。
   // 在插件面板“显示 → 状态栏显示哪些项”里切换（lib/panel.mjs 的 BAR_ITEMS 和这里一一对应）。各项生成时标上 data-item（见 tag），
   // build 里把关掉的去掉（见 shownItem）。run = 主窗格的 running（子代理窗格里是它自己的状态）；subs = 子代理行整行，
@@ -1280,7 +1280,8 @@ function agyStatusBar(CFG) {
     icons: ['material', 'outline', 'unicode', 'off'],
     online: ['auto', 'off'], // v1.7：在线更新词典和价格（不是外观，但跟外观一起存、一起同步到各窗口）
     plang: ['en', 'zh'], // v2.0.24：状态栏和每日面板的文字语言（默认英文；中文版见 ZH_UI）
-    quotaSource: ['auto', 'gemini', '3p', 'both'],
+    quotaSource: ['auto', 'gemini'], // 状态栏显示哪一组额度：跟随模型 / 固定 Gemini（PR #10）。另一组只放在插件面板（见 out.quotaOther）
+    quotaNum: ['used', 'left'], // 额度数字：已用 / 剩余（issue #12，官方界面写的是剩余）
   };
   const cleanLook = (o) => {
     const l = { ...LOOK_DEFAULT, iconMap: {}, hide: [] };
@@ -1507,56 +1508,57 @@ function agyStatusBar(CFG) {
     if (ms - Date.now() < WEEK_MS - 86400e3) return wdName(d.getDay()) + ' ' + hm;
     return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm;
   };
-  // 状态栏和插件面板共用，只切换显示的额度，不改变调用和费用归属。
-  const displayQuotas = (key) => {
-    if (!S.quota || !Array.isArray(S.quota.groups)) return [];
-    const source = S.look.quotaSource;
-    // Orchestrator 的界面名不含 Gemini，按 modelId 识别。
+  // 这个模型用哪一组额度。Orchestrator 的界面名不含 Gemini，按 modelId 识别；外部 API 的模型也会落到 3p，所以才有“固定 Gemini”（PR #10）
+  const modelFam = (key) => {
     const m = S.models.get(key) || {};
-    const auto = !m.label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(m.label) ? 'gemini' : '3p';
-    const selected = source === 'auto' ? auto : source;
-    const rows = [];
-    for (const [fam, name] of GROUPS) {
-      if (selected !== 'both' && selected !== fam) continue;
-      const label = fam === '3p' && source !== 'auto' ? 'Claude/GPT' : name;
-      const items = [];
-      for (const g of S.quota.groups) {
-        for (const b of g.buckets || []) {
-          if (!String(b.bucketId || '').startsWith(fam + '-') || b.disabled || b.remainingFraction == null || !(Number(b.remainingFraction) >= 0)) continue;
-          items.push({ g, b });
-        }
-      }
-      items.sort((x, y) => (x.b.window === 'weekly') - (y.b.window === 'weekly'));
-      if (items.length) rows.push({ fam, label, items });
-    }
-    return rows;
+    return !m.label || /^gemini/i.test(m.modelId || '') || /^gemini/i.test(m.label) ? 'gemini' : '3p';
   };
-  const quotaSegs = (key) => displayQuotas(key).flatMap(({ fam: grp, label, items }) =>
-    items.map(({ g, b }) => {
+  // 状态栏和插件面板共用，只切换显示的额度，不改变调用和费用归属。
+  const shownFam = (key) => (S.look.quotaSource === 'auto' ? modelFam(key) : S.look.quotaSource);
+  // 一组额度的桶：5 小时在前、每周在后
+  const famBuckets = (fam) => {
+    const items = [];
+    for (const g of (S.quota && Array.isArray(S.quota.groups) && S.quota.groups) || []) {
+      for (const b of g.buckets || []) {
+        if (String(b.bucketId || '').startsWith(fam + '-') && !b.disabled && b.remainingFraction != null && Number(b.remainingFraction) >= 0) items.push({ g, b });
+      }
+    }
+    return items.sort((x, y) => (x.b.window === 'weekly') - (y.b.window === 'weekly'));
+  };
+  const numLeft = () => S.look.quotaNum === 'left'; // 额度数字写剩余（issue #12）；颜色、预估照样按已用算
+  const quotaSegs = (key) => {
+    const grp = shownFam(key);
+    const left = numLeft();
+    return famBuckets(grp).map(({ g, b }, i) => {
       const used = Math.max(0, Math.min(1, 1 - Number(b.remainingFraction)));
       const pct = Math.round(used * 100);
       const reset = tms(b.resetTime);
       const weekly = b.window === 'weekly';
       // 每周额度用自己的颜色变量 --k-quotaw（v2.0.18，自定义颜色里的“每周额度”），没自定义时等于 --k-quota，看起来和以前一样
       const k = pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : weekly ? 'quotaw' : 'quota';
-      const pieces = [meter(used, k), pct + '%', reset > 0 ? fmtWhen(reset) : ''];
-      if (S.look.quotaSource !== 'auto') pieces.unshift(label);
+      const pieces = [meter(left ? 1 - used : used, k), (left ? 100 - pct : pct) + '%', reset > 0 ? fmtWhen(reset) : ''];
+      // 固定显示的不是当前模型那一组：在第一项前面写一次组名，免得看成当前模型的额度
+      if (!i && grp !== modelFam(key)) pieces.unshift((GROUPS.find(([p]) => p === grp) || [, ''])[1]);
       let paceText = '';
       if (weekly && reset > 0) {
         const elapsed = 1 - Math.max(0, Math.min(1, (reset - Date.now()) / WEEK_MS));
         const d = Math.round((used - elapsed) * 100);
         if (d !== 0) {
-          pieces.push(el('span', 'tx ' + (d < 0 ? 'pace-ok' : 'pace-hi'), (d < 0 ? '↓' : '↑') + Math.abs(d) + '%'));
+          pieces.push(el('span', 'tx ' + (d < 0 ? 'pace-ok' : 'pace-hi'), ((d < 0) !== left ? '↓' : '↑') + Math.abs(d) + '%')); // 箭头跟着前面的数字：写剩余时，用得快就是剩得比匀速少（↓），颜色不变
           paceText = say(Math.round(elapsed * 100) + '% of the week has passed · ' + Math.abs(d) + (Math.abs(d) === 1 ? ' point' : ' points') + (d < 0 ? ' behind' : ' ahead of') + ' even pace', '本周过去 ' + Math.round(elapsed * 100) + '% · 比匀速' + (d < 0 ? '慢 ' : '快 ') + Math.abs(d) + ' 个点');
         }
       }
       // 悬停（v2.0.18 精简）：一行一件事。5h 也写预估（est5h）和推出的 5h 限额（cap5），每周的写推出的周限额（weekCap）
       const est = weekly ? weekEst(b.bucketId) : reset > 0 ? est5h(used, reset, 5 * 3600e3) : null;
       const cap = weekly ? (reset > 0 ? weekCap(grp, { used, reset }) : null) : cap5(grp, used, reset);
-      const lines = [say((g.displayName || '') + ' ' + (weekly ? 'weekly limit' : '5h limit') + ' · used ' + (used > 0 && used < 0.005 ? '<1' : pct) + '%', (g.displayName || '') + ' ' + (weekly ? '周额度' : '5h 额度') + ' · 已用 ' + (used > 0 && used < 0.005 ? '<1' : pct) + '%')];
+      const usedTx = (used > 0 && used < 0.005 ? '<1' : pct) + '%';
+      const lines = [say((g.displayName || '') + ' ' + (weekly ? 'weekly limit' : '5h limit') + ' · ' + (left ? (100 - pct) + '% left (' + usedTx + ' used)' : 'used ' + usedTx), (g.displayName || '') + ' ' + (weekly ? '周额度' : '5h 额度') + ' · ' + (left ? '剩余 ' + (100 - pct) + '%（已用 ' + usedTx + '）' : '已用 ' + usedTx))];
       if (reset > 0) lines.push(say('Resets ' + mdhm(reset) + ' · ' + leftTx(reset - Date.now()) + ' left', mdhm(reset) + ' 重置 · 还有 ' + leftTx(reset - Date.now())));
       if (paceText) lines.push(paceText);
-      if (est) lines.push(say((est.fullAt ? 'Runs out ≈ ' + mdhm(est.fullAt) : 'Estimated use at reset → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') + ' (' + est.basis + (est.rough ? ', rough' : '') + ')', (est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : '预计 → ' + Math.round(Math.min(est.proj, 9.99) * 100) + '%') + '（' + est.basis + (est.rough ? '，很粗' : '') + '）'));
+      if (est) {
+        const p = Math.round(Math.min(est.proj, 9.99) * 100);
+        lines.push(say((est.fullAt ? 'Runs out ≈ ' + mdhm(est.fullAt) : left ? 'Estimated left at reset → ' + Math.max(0, 100 - p) + '%' : 'Estimated use at reset → ' + p + '%') + ' (' + est.basis + (est.rough ? ', rough' : '') + ')', (est.fullAt ? '≈' + mdhm(est.fullAt) + ' 用完' : left ? '重置时预计剩 → ' + Math.max(0, 100 - p) + '%' : '预计 → ' + p + '%') + '（' + est.basis + (est.rough ? '，很粗' : '') + '）'));
+      }
       if (cap && cap.usd > 0) lines.push(say('Cost ' + fmtUsd(cap.usd) + (cap.cap ? ' · cap ≈ ' + fmtUsd(cap.cap) + (cap.rough ? ' (rough)' : '') : '') +
         (cap.exact === false ? ' (still counting)' : ''), '花了 ' + fmtUsd(cap.usd) + (cap.cap ? ' · 用满 ≈ ' + fmtUsd(cap.cap) + (cap.rough ? '（很粗）' : '') : '') +
         (cap.exact === false ? '（还在统计）' : '')));
@@ -1566,7 +1568,8 @@ function agyStatusBar(CFG) {
       if (S.account) lines.push(say('Account ' + S.account.m + (S.account.t ? ' (' + S.account.t + ')' : ''), '账号 ' + S.account.m + (S.account.t ? '（' + S.account.t + '）' : '')));
       const tip = lines.join('\n');
       return tag(weekly ? 'qw' : 'q5', seg('quota', ICON(weekly ? 'weekly' : 'h5'), pieces, tip, k));
-    }));
+    });
+  };
 
   // ---------- 费用：最近一次调用 + 这个对话累计（单价和算法见上面“费用估算”） ----------
   // 金额（2026-11-22 改）：状态栏、面板、表格统一写法——0 是 $0.00，不到 1 分是 <$0.01，不到 $100 两位小数，
@@ -2819,6 +2822,10 @@ function agyStatusBar(CFG) {
     //   原理和注意事项（家庭组共享、别的电脑也在用这个号时不准等）写在 README 的“每周额度预估”一节。
     const projTx = (e) => (e.fullAt ? zs('full ' + fmtWhen(e.fullAt), fmtWhen(e.fullAt) + ' 用完') : Math.round(Math.min(e.proj, 9.99) * 100) + '%');
     const usedPct = (f) => (f > 0 && f < 0.005 ? '<1%' : Math.round(f * 100) + '%'); // 刚开始用（不到 0.5%）写 <1%，不写 0%
+    const leftPct = (f) => Math.max(0, 100 - Math.round(f * 100)) + '%';
+    // “已用 → 预计”，或者“剩 → 预计剩”（look.quotaNum）。没有预估时写明是已用还是剩余
+    const nowEst = (f, e) => (!numLeft() ? usedPct(f) + (e ? zs(' → est ', ' → 预计 ') + projTx(e) : zs(' used', ' 已用'))
+      : zs(leftPct(f) + ' left', '剩 ' + leftPct(f)) + (!e ? '' : e.fullAt ? zs(' → est ', ' → 预计 ') + projTx(e) : zs(' → est ', ' → 预计剩 ') + leftPct(e.proj)));
     // 花了多少、用满大约多少（v2.0.18 悬停精简：一行一件事，钱和 token 写在同一行）
     const capLines = (c, used) => say((c && c.usd > 0 ? '\nCost ' + fmtUsd(c.usd) + ' · ' + fmtTok(c.tok) + ' tokens' +
       (c.cap ? '\nCap ≈ ' + fmtUsd(c.cap) + ' · ' + fmtTok(c.capTok) + ' tokens' + (c.rough ? ' (only ' + pctTx(c.mix ? c.mixUsed : used) + ' used, rough)' : '') : '') +
@@ -2832,7 +2839,7 @@ function agyStatusBar(CFG) {
       if (hb && hb.used > 0 && hb.reset > Date.now()) {
         const e5 = est5h(hb.used, hb.reset, 5 * 3600e3);
         const c5 = cap5(grp, hb.used, hb.reset);
-        const p5 = [label + ' 5h', usedPct(hb.used) + (e5 ? zs(' → est ', ' → 预计 ') + projTx(e5) : zs(' used', ' 已用')), zs('resets ', '重置 ') + fmtWhen(hb.reset)];
+        const p5 = [label + ' 5h', nowEst(hb.used, e5), zs('resets ', '重置 ') + fmtWhen(hb.reset)];
         if (c5 && c5.cap) p5.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(c5.cap) + (c5.rough ? zs(' (rough)', '（很粗）') : ''));
         else if (capWait(c5)) p5.push(capWait(c5));
         let t5 = say(label + ' 5h limit\nUsed ' + pctTx(hb.used) + ' · resets ' + hmOf(hb.reset) + ' · ' + leftTx(hb.reset - Date.now()) + ' left', label + ' 5h 额度\n已用 ' + pctTx(hb.used) + ' · ' + hmOf(hb.reset) + ' 重置 · 还有 ' + leftTx(hb.reset - Date.now()));
@@ -2851,7 +2858,7 @@ function agyStatusBar(CFG) {
       const parts = [label + zs(' weekly', ' 每周')];
       let tip = say(label + ' weekly limit', label + ' 周额度');
       if (started) {
-        parts.push(usedPct(wb.used) + (est ? zs(' → est ', ' → 预计 ') + projTx(est) + (est.rough ? zs(' (rough)', '（很粗）') : '') : zs(' used', ' 已用')));
+        parts.push(nowEst(wb.used, est) + (est && est.rough ? zs(' (rough)', '（很粗）') : ''));
         parts.push(zs('resets ', '重置 ') + fmtWhen(wb.reset));
         if (cap && cap.cap) parts.push(zs('cap ≈ ', '上限 ≈ ') + fmtUsd(cap.cap) + (cap.rough ? zs(' (rough)', '（很粗）') : '') +
           (cap.exact === false ? zs(' (counting…)', '（统计中）') : ''));
@@ -3706,7 +3713,7 @@ function agyStatusBar(CFG) {
     back.addEventListener('click', () => { S.panelView = 'usage'; renderPanel(panel); });
     const reset = el('button', 'p-btn', 'reset');
     setTip(reset, say('Reset everything to defaults: Cometix / plain / thin / compact / filled icons / online updates on', '全部恢复默认：Cometix / plain / thin / compact / 实心图标 / 在线更新开'));
-    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT, plang: S.look.plang, quotaSource: S.look.quotaSource })); // 重置外观时保留语言和额度来源
+    reset.addEventListener('click', () => S.setLook({ ...LOOK_DEFAULT, plang: S.look.plang, quotaSource: S.look.quotaSource, quotaNum: S.look.quotaNum })); // 语言、额度来源、已用 / 剩余不算外观，重置不动它们
     const x = el('button', 'p-btn p-x', '×');
     setTip(x, say('Close (Esc)', '关闭（Esc）'));
     x.addEventListener('click', closePanel);
@@ -3750,14 +3757,16 @@ function agyStatusBar(CFG) {
       b.addEventListener('click', () => S.setLook({ plang: v }));
       return b;
     })));
-    const sources = { auto: zs('Auto', '跟随模型'), gemini: 'Gemini', '3p': 'Claude/GPT', both: zs('Both', '两组') };
-    panel.append(row(zs('Quota source', '额度显示来源'), say('Antigravity limits shown in the status bar and plugin panel, not external API balances', '状态栏和插件面板显示的 Antigravity 额度，不是外部 API 余额'), LOOK_CHOICES.quotaSource.map((v) => {
-      const active = S.look.quotaSource === v;
-      const b = el('button', 'p-btn' + (active ? ' on' : ''), sources[v]);
+    // 额度：显示哪一组（PR #10）、数字写已用还是剩余（issue #12）
+    const quotaRow = (key, lab, tip, names) => row(lab, tip, LOOK_CHOICES[key].map((v) => {
+      const active = S.look[key] === v;
+      const b = el('button', 'p-btn' + (active ? ' on' : ''), names[v]);
       b.setAttribute('aria-pressed', String(active));
-      b.addEventListener('click', () => S.setLook({ quotaSource: v }));
+      b.addEventListener('click', () => S.setLook({ [key]: v }));
       return b;
-    })));
+    }));
+    panel.append(quotaRow('quotaSource', zs('Quota source', '额度来源'), say('Which Antigravity limit the status bar shows. Pick Gemini when you use an external API model and still want to see your Gemini limits; external API balances are not shown', '状态栏显示哪一组 Antigravity 额度。用外部 API 的模型、又想看 Gemini 额度时选 Gemini；不显示外部 API 的余额'), { auto: zs('Follow model', '跟随模型'), gemini: 'Gemini' }));
+    panel.append(quotaRow('quotaNum', zs('Quota number', '额度数字'), say('Show the limit as used (default) or left. The Antigravity UI shows what is left', '额度写已用（默认）还是剩余。Antigravity 自己的界面写的是剩余'), { used: zs('Used', '已用'), left: zs('Left', '剩余') }));
     for (const [key, [lab, zh, names]] of Object.entries(OPT_INFO)) {
       panel.append(row(lab, zh, LOOK_CHOICES[key].map((v) => {
         const b = el('button', 'p-btn' + (S.look[key] === v ? ' on' : ''), v);
@@ -4151,8 +4160,9 @@ function agyStatusBar(CFG) {
     const frac = Math.max(0, Math.min(1, Number(q.remainingFraction)));
     const pct = Math.round(frac * 100);
     const k = pct <= 10 ? 'crit' : pct <= 30 ? 'warn' : 'quota';
-    return [tag('q5', seg('quota', ICON('quota1'), [meter(frac, k), pct + '%', q.resetTime ? fmtReset(q.resetTime) : ''],
-      say('Remaining limit for this model' + (q.resetTime ? ', resets ' + fmtReset(q.resetTime) : ''), '这个模型的剩余额度' + (q.resetTime ? '，' + fmtReset(q.resetTime) + ' 重置' : '')), k))]; // 拿不到 5h / 每周额度时的旧写法，跟着 5h 的开关
+    const left = numLeft();
+    return [tag('q5', seg('quota', ICON('quota1'), [meter(left ? frac : 1 - frac, k), (left ? pct : 100 - pct) + '%', q.resetTime ? fmtReset(q.resetTime) : ''],
+      say((left ? 'Limit left for this model' : 'Limit used for this model') + (q.resetTime ? ', resets ' + fmtReset(q.resetTime) : ''), (left ? '这个模型的剩余额度' : '这个模型的已用额度') + (q.resetTime ? '，' + fmtReset(q.resetTime) + ' 重置' : '')), k))]; // 拿不到 5h / 每周额度时的旧写法，跟着 5h 的开关
   };
   // 按 0 宽排的项（主代理行末尾的 running、子代理行末尾的状态）套一层槽位 .fill，见 CSS 的“按 0 宽排”
   const fillSlot = (g) => {
@@ -4789,6 +4799,8 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     } else {
       l.at = Date.now();
       S.lookPick = l;
+      // 马上让注入程序来取、存进 look.json（2026-12-13）。原来只等 30 秒一次的同步，改完就退出 Antigravity 会丢（issue #5、#11）
+      try { if (typeof window.__agyZhAsk === 'function') window.__agyZhAsk(JSON.stringify({ t: 'look' })); } catch (e) {}
     }
     S.look = l;
     const cc = colorCss(l.colors);
@@ -4891,34 +4903,38 @@ ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-
     const main = root ? S.agents.get(root) : null;
     const key = modelKey(main && main.last) || selectedKey() || (selectedFamily() || {}).key;
     out.quota = [];
-    for (const { fam, label, items } of displayQuotas(key)) {
-      for (const { b } of items) {
-        const weekly = b.window === 'weekly';
-        const reset = tms(b.resetTime);
-        const span = weekly ? WEEK_MS : 5 * 3600e3;
-        const used = Math.max(0, Math.min(1, 1 - Number(b.remainingFraction)));
-        // 预估（v2.0.17 方案 A：额度格子的进度条上画出到重置时预计用到哪里）：proj 预计用到的比例，fullAt 会提前用完时大约什么时候用完。
-        // 每周的用注入程序算的（weekEst），5 小时的按这个窗口到现在的平均速度（est5h）。
-        // cost（用户要的“预估周限额多少、已用多少”）：这个周期花了多少、推出的整周限额（weekCap，只有每周额度有）
-        let est = null, cost = null;
-        if (weekly) {
-          const e = weekEst(b.bucketId);
-          if (e) est = { proj: e.proj, fullAt: e.fullAt, rough: !!e.rough, basis: e.basis };
-          const c = weekCap(fam, { used, reset });
-          // pending（2026-12-07）：数字还会变（刚启动、agy CLI 的数据还没到齐，见 cycleCost 的 exact），插件面板上标“统计中”
-          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false, mix: c.mix || '' };
-        } else {
-          est = est5h(used, reset, span);
-          const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
-          if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, mix: c.mix || '' };
-        }
-        out.quota.push({ group: label, weekly, used,
-          reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost });
+    const fam = shownFam(key);
+    const famName = (f) => (GROUPS.find(([p]) => p === f) || [, ''])[1];
+    for (const { b } of famBuckets(fam)) {
+      const weekly = b.window === 'weekly';
+      const reset = tms(b.resetTime);
+      const span = weekly ? WEEK_MS : 5 * 3600e3;
+      const used = Math.max(0, Math.min(1, 1 - Number(b.remainingFraction)));
+      // 预估（v2.0.17 方案 A：额度格子的进度条上画出到重置时预计用到哪里）：proj 预计用到的比例，fullAt 会提前用完时大约什么时候用完。
+      // 每周的用注入程序算的（weekEst），5 小时的按这个窗口到现在的平均速度（est5h）。
+      // cost（用户要的“预估周限额多少、已用多少”）：这个周期花了多少、推出的整周限额（weekCap，只有每周额度有）
+      let est = null, cost = null;
+      if (weekly) {
+        const e = weekEst(b.bucketId);
+        if (e) est = { proj: e.proj, fullAt: e.fullAt, rough: !!e.rough, basis: e.basis };
+        const c = weekCap(fam, { used, reset });
+        // pending（2026-12-07）：数字还会变（刚启动、agy CLI 的数据还没到齐，见 cycleCost 的 exact），插件面板上标“统计中”
+        if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, pending: c.exact === false, mix: c.mix || '' };
+      } else {
+        est = est5h(used, reset, span);
+        const c = cap5(fam, used, reset); // 5h 的花费和推出的 5h 限额（v2.0.18）
+        if (c && c.usd > 0) cost = { usd: c.usd, cap: c.cap, tok: c.tok, capTok: c.capTok, rough: c.rough, mix: c.mix || '' };
       }
+      out.quota.push({ group: famName(fam), weekly, used,
+        reset, timePct: reset > 0 ? Math.max(0, Math.min(1, 1 - (reset - Date.now()) / span)) : null, est, cost });
     }
+    // 另一组额度：只在插件面板的额度格子下面写一行小字，状态栏不放（2026-12-13）
+    const other = fam === 'gemini' ? '3p' : 'gemini';
+    const rest = famBuckets(other).map(({ b }) => ({ weekly: b.window === 'weekly', used: Math.max(0, Math.min(1, 1 - Number(b.remainingFraction))) }));
+    out.quotaOther = rest.length ? { group: famName(other), items: rest } : null;
     out.week = lastDays(7).reverse().map((d) => ({ day: d, usd: +((d === nm ? rec : dayRecord(d)) || {}).usd || 0 }));
     // 配色（v2.0.18）：插件面板和状态栏共用一个配色；pals 是每套配色给面板用的颜色，custom 是自定义的 4 个主色（look.colors）
-    out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [], plang: S.look.plang || 'en' };
+    out.look = { pal: S.look.pal, name: (PAL_INFO[S.look.pal] || PAL_INFO.cometix)[0], pals: palsForPanel(), custom: S.look.colors || null, hide: S.look.hide || [], plang: S.look.plang || 'en', quotaNum: S.look.quotaNum };
     out.speed = speedNow(mainBar());
     // 今天缓存没命中（方案 A 的格子）：次数、多花的钱、今天合计（算占比）、按原因从多到少 [原因, 次数, 美元]
     const mo = missOfDay(nm);
