@@ -32,6 +32,13 @@ test('inject.mjs 和 plugin.json 的版本号一致', () => {
   assert.equal(readJson('plugin.json').version, v);
 });
 
+// 插件市场（AGY Market）安装时会用 JSON.stringify(…, null, 2) 重写 plugin.json。仓库里的排版不一样的话，字节就变了，
+// 插件面板会提示“文件和签名不一致”（issue #11）。所以这里要求和那样重写的结果逐字节相同
+test('plugin.json 是标准排版，被插件市场重写后字节不变', () => {
+  const t = read('plugin.json').replace(/\r\n/g, '\n');
+  assert.equal(t, JSON.stringify(JSON.parse(t), null, 2) + '\n');
+});
+
 test('插件面板网页里的脚本能编译', () => {
   const s = read('lib/panel.mjs').replace(/\r\n/g, '\n');
   const a = s.indexOf('const PAGE = `');
