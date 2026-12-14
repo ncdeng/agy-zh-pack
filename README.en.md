@@ -28,7 +28,7 @@ A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, rig
 - **Daily usage panel**: cost for 7 days, 30 days or all history, tokens and quota per day, every call in detail, and output speed per model.
 - **agy CLI included**: CLI calls count toward cost, call details and quota estimates.
 - **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
-- **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. The dictionary and prices update online every 6 hours.
+- **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. Automatic updates are optional. The dictionary and prices update online every 6 hours.
 - **Optional Chinese UI**: menus, settings, buttons, hints and the Swarm panel in Simplified Chinese, with nearly 4000 dictionary entries. Conversations, code and file names stay as they are.
 
 The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer messages are in English too, unless the system language is Chinese.
@@ -223,7 +223,7 @@ After the install, the plugin backfills earlier days from the local conversation
 | Current conversation | Total cost, context, compactions, cache hit rate |
 | Last 7 days | Switch between cost per day (click a bar for that day's calls) and output speed per hour |
 | Display | Chinese UI and status bar switches; status bar and panel language; status bar items; palette |
-| Updates and startup | Plugin version and "Check"; online dictionary and prices; what to do without the debugging port |
+| Updates and startup | Plugin version and "Check"; the switch for automatic plugin updates; online dictionary and prices; what to do without the debugging port |
 | Advanced | Running state, file and signature check, memory, untranslated UI text |
 
 ## Cost
@@ -274,7 +274,7 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 - Online entries override bundled entries with the same key.
 - Set "Dictionary and prices" to "Off" in the plugin panel to stop all of this, including the new-version check.
 
-**New versions** install only when you click "Update":
+**New versions** install when you click "Update". If you turn on "Update the plugin automatically" in the plugin panel, a new version installs 1 day after its release, and a message at the bottom of the window tells you once. The steps are the same:
 
 1. Download that version's signed manifest `plugin-manifest.json` and check its Ed25519 signature with the public key in the plugin.
 2. Download each file and check its sha256 and size.

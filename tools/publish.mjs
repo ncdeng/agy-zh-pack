@@ -162,6 +162,7 @@ step('meta', () => {
   const j = JSON.parse(t);
   j.latest = version;
   j.date = today();
+  j.at = new Date().toISOString(); // 自动更新按它算满没满 1 天
   fs.writeFileSync(path.join(ROOT, rel), JSON.stringify(j, null, 2) + '\n');
   run('git', ['add', rel]);
   run('git', ['commit', '-q', '-m', `${tag}：meta.json 指向新版本`, '-m', `data/meta.json 的 latest 改成 ${version}（发布 ${tag} 的最后一步，装着旧版本的用户这时才会看到新版本提示）`]);

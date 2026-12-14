@@ -103,6 +103,19 @@ test('更新出错：横幅里已经写了原因就不重复；横幅里没有�
 test('接线：“更新”按钮走 install；更新期间约每秒刷新一次；进度写第几个 / 一共几个', () => {
   const src = fs.readFileSync(path.join(ROOT, 'lib/panel.mjs'), 'utf8');
   assert.match(src, /on\('b-upd', \(\) => install\(u\.latest\)\);/);
-  assert.match(src, /updating \|\| inProg \? 900 :/);
+  assert.match(src, /updating \|\| inProg \|\| connecting \? 900 :/);
   assert.match(src, /'正在下载 ' \+ stt\.done \+ '\/' \+ stt\.total/);
+});
+
+test('插件刚启动还没连过调试端口：写“正在连接…”，不出“没带调试端口参数”的横幅；确实没开才出', () => {
+  const src = cut('lib/panel.mjs', '  connecting = st.port.ok === null;', '  if (st.port.ok && st.lockHeld && st.noWindow) {').replace(/\\`/g, '`');
+  const run = (ok) => {
+    const seen = {};
+    const h = new Function('st', 'rl', 'u', 'modified', 'say', 'put', 'dot', 'let connecting;\n' + src + '\nreturn h;')(
+      { port: { ok }, lockHeld: true, noWindow: false }, { supported: true }, { available: false }, false, (en, zh) => zh, (id, v) => { seen[id] = v; }, () => '');
+    return [seen.pill, /没带调试端口参数/.test(h)];
+  };
+  assert.deepEqual(run(null), ['正在连接…', false]);
+  assert.deepEqual(run(false), ['没连上', true]);
+  assert.deepEqual(run(true), ['一切正常', false]);
 });

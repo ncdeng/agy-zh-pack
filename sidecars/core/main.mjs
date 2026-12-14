@@ -6,7 +6,7 @@
 //      ~/.gemini/antigravity/plugin_data/agy-zh-pack（插件目录更新时会整个换掉，数据不能放在里面）。
 //   2. 侧边栏面板（../../lib/panel.mjs）：运行状态、在线更新开关、版本更新按钮。
 //   3. Antigravity 没带调试端口启动时问要不要重开（../../lib/relaunch.mjs）。
-//   4. 代码更新（../../lib/update.mjs）：面板上点了才装，装之前校验作者的签名。
+//   4. 代码更新（../../lib/update.mjs）：面板上点了才装；打开“自动更新插件”后，新版本发布满 1 天自动装。装之前都校验作者的签名。
 // Antigravity 给 sidecar 的环境变量：AGY_BROWSER_ACTIVE_PORT_FILE（调试端口文件）、ANTIGRAVITY_SIDECAR_WEB_PORT（面板端口）、
 //   ANTIGRAVITY_SIDECAR_UI_TOKEN（面板请求要带的令牌）、ANTIGRAVITY_LS_ADDRESS（这次启动的后台地址，用来区分每次启动）。
 import fs from 'node:fs';
@@ -30,6 +30,7 @@ const relaunch = await load('lib/relaunch.mjs');
 const panel = await load('lib/panel.mjs');
 const ctx = { zh, root: ROOT, dataDir: process.env.AGY_ZH_DATA_DIR, update, relaunch };
 relaunch.startRelaunchWatch(ctx);
+update.startAutoUpdate(ctx);
 panel.startPanel(ctx).catch((e) => zh.log(`panel failed: ${e.message}`));
 
 // 插件文件被换掉了（重新运行安装包覆盖安装、手动复制新版本）就退出，Antigravity 会用新代码重新拉起。

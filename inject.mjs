@@ -1617,7 +1617,8 @@ function checkPrices(o) {
 }
 function checkMeta(o) {
   if (!isObj(o) || o.schema !== 1 || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(String(o.latest))) throw Error('bad format');
-  return { latest: o.latest, date: DAY_RE.test(String(o.date)) ? o.date : '' };
+  // at：发布时刻（v2.0.35 起，自动更新用它算满没满 1 天，见 lib/update.mjs 的 autoAt）
+  return { latest: o.latest, date: DAY_RE.test(String(o.date)) ? o.date : '', ...(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(o.at)) && Date.parse(o.at) > 0 ? { at: o.at } : {}) };
 }
 const REMOTE_CHECK = { dict: checkDict, rules: checkRules, prices: checkPrices, meta: checkMeta };
 const WITH_SCHEMA = new Set(['prices', 'meta']); // 这两种文件要求 schema: 1
@@ -2338,6 +2339,24 @@ globalThis.__agyZh = {
   setColors,
   setHide,
   setPlang,
+  // 在看得见的窗口底部显示一条提示，6 秒后消失（自动更新装好后用，样子和翻译器切中英文的提示一样）。没有看得见的窗口时返回 false
+  toast: async (text) => {
+    const js = `((text) => {
+      if (document.hidden || !document.body) return false;
+      const e = document.createElement('div');
+      e.setAttribute('data-agy-no-i18n', '');
+      e.style.cssText = 'position:fixed; left:50%; bottom:72px; transform:translateX(-50%); z-index:2147483646; padding:6px 14px; border-radius:8px;' +
+        'font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:#fff; background:rgba(30,30,30,.86); pointer-events:none; transition:opacity .3s';
+      e.textContent = text;
+      document.body.append(e);
+      setTimeout(() => { e.style.opacity = '0'; setTimeout(() => e.remove(), 350); }, 6000);
+      return true;
+    })(${JSON.stringify(String(text).slice(0, 120))})`;
+    for (const s of sessions.values()) {
+      try { const r = await s.send('Runtime.evaluate', { expression: js, returnByValue: true }); if (r && r.result && r.result.value === true) return true; } catch {}
+    }
+    return false;
+  },
   // 在线更新：马上查一次
   checkRemoteNow: () => { remoteNextAt = 0; },
   // 在线更新开关（和 Theme 页的 updates 一样，存在 look.json）
