@@ -1,8 +1,10 @@
 // 从官方价格页更新 data/prices.json（GitHub Actions 每天跑一次，见 .github/workflows/update-prices.yml；也可以手动跑）。
-// 用法：node tools/update-prices.mjs [--gemini 本地文件] [--claude 本地文件] [--today YYYY-MM-DD]
+// 用法：node tools/update-prices.mjs [--gemini 本地文件] [--claude 本地文件] [--today YYYY-MM-DD] [--out 价格表文件]
 //   不给本地文件就联网取：
-//   - Gemini：AI Studio 价格页（带 Accept: text/markdown 拿到 Markdown 原文），每个模型 Standard 标签页的输入、输出、缓存读取三行；
+//   - Gemini：AI Studio 价格页（带 Accept: text/markdown 拿到 Markdown 原文），每个模型 Standard 价格表的输入、输出、缓存读取三行；
+//     页面 2026-12-15 改过版（Standard 从 {% tab %} 标签页改成一行 “Standard” 加 HTML 表格），两种写法都认；
 //   - Claude：Google Cloud Vertex AI 合作模型价格页（HTML）。Antigravity 里的 Claude 经 Vertex 调用，所以用 Vertex 的价。
+//   --out 默认是 data/prices.json（测试时写到临时文件）。
 // 输出：
 //   - data/prices.json：{ schema: 1, updated: 价格最后一次变化的日期, sources, models: { 模型 ID: { title, src, t } } }。
 //     t = [[到哪天为止（不含，美国太平洋时间零点换价）或 null, { in 输入, cache 缓存读, cw 缓存写（只有 Claude）, out 输出（含思考） }], …]，
@@ -19,7 +21,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const OUT = path.join(ROOT, 'data', 'prices.json');
+const args = process.argv.slice(2);
+const arg = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const OUT = arg('--out') || path.join(ROOT, 'data', 'prices.json');
 const SOURCES = {
   gemini: 'https://aistudio.google.com/docs/pricing',
   claude: 'https://cloud.google.com/model-garden/partner-models/pricing',
@@ -31,8 +35,6 @@ const SOURCES = {
 const REQUIRED = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 const MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
 
-const args = process.argv.slice(2);
-const arg = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const TODAY = arg('--today') || new Date().toISOString().slice(0, 10);
 const problems = [];
 
@@ -86,21 +88,46 @@ function combine(cols) {
 }
 
 // ---------- Gemini：AI Studio 价格页（Markdown） ----------
+// HTML 表格一格 → 纯文字。只去掉真正的标签：格子里有 “prompts <= 200k … prompts > 200k” 这样的原文，
+// 写成 /<[^>]+>/ 会把 “<= 200k … >” 当成标签删掉，分档价就被误读成一个价
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const cellText = (h) => h.replace(/<br\s*\/?>/gi, ' ').replace(/<\/?[a-z][a-z0-9]*(\s[^<>]*)?\/?>/gi, ' ')
+  .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e) => ENTITIES[e]).replace(/\s+/g, ' ').trim();
+// 一个模型那一节里 Standard 价格表的各行：[[第一格（项目名）, 最后一格（付费档）], …]；找不到 Standard 表返回 null
+function standardRows(sec) {
+  const rows = [];
+  // 旧写法（到 2026-12-14）：{% tab title="Standard" %} … {% /tab %}，每行是 “* 格” 列表，行之间用 --- 隔开
+  const tab = sec.split('{% tab title="Standard" %}')[1];
+  if (tab) {
+    for (const chunk of tab.split('{% /tab %}')[0].split(/\n\s*---\s*\n/)) {
+      const cells = chunk.split(/\n\s*\* /).map((c) => c.replace(/^\s*\*\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      if (cells.length >= 3) rows.push([cells[0], cells[cells.length - 1]]);
+    }
+    return rows;
+  }
+  // 新写法（2026-12-15 起）：单独一行 “Standard”，后面第一张 <table>（再往后是 Batch、Flex 等表，不要）
+  const m = /^Standard[ \t]*\n[\s\S]*?(<table>[\s\S]*?<\/table>)/m.exec(sec);
+  if (!m) return null;
+  for (const tr of m[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+    const cells = [...tr[1].matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/g)].map((c) => cellText(c[1]));
+    if (cells.length >= 3) rows.push([cells[0], cells[cells.length - 1]]);
+  }
+  return rows;
+}
 function parseGemini(md) {
   const out = {};
-  for (const sec of String(md).split(/^## /m).slice(1)) {
-    const id = (/\{% id="([^"]+)" %\}/.exec(sec) || [])[1];
+  for (const sec of String(md).replace(/\r\n/g, '\n').split(/^## /m).slice(1)) {
+    const head = sec.split('\n')[0];
+    // 标题行末尾的 ID：旧写法 {% id="gemini-4-carbon" %}，新写法 {#gemini-4-carbon}
+    const id = (/\{% id="([^"]+)" %\}/.exec(head) || /\{#([^}\s]+)\}\s*$/.exec(head) || [])[1];
     if (!id || !/^gemini-\d/.test(id) || /image|live|tts|embedding|robotics|transcribe|translate|omni|nano|decision|banana/i.test(id)) continue;
-    const title = sec.split('\n')[0].replace(/\{%.*?%\}/g, '').replace(/\s+/g, ' ').trim();
-    const std = (sec.split('{% tab title="Standard" %}')[1] || '').split('{% /tab %}')[0];
+    const title = head.replace(/\{%.*?%\}|\{#[^}]*\}/g, '').replace(/\s+/g, ' ').trim();
+    const std = standardRows(sec);
     if (!std) continue;
     const rows = {};
-    for (const chunk of std.split(/\n\s*---\s*\n/)) {
-      const cells = chunk.split(/\n\s*\* /).map((c) => c.replace(/^\s*\*\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-      if (cells.length < 3) continue;
-      const f = cells[0];
+    for (const [f, paid] of std) {
       const k = /^Input price/i.test(f) ? 'in' : /^Output price/i.test(f) ? 'out' : /^Context caching price/i.test(f) ? 'cache' : null;
-      if (k && !rows[k]) rows[k] = cells[cells.length - 1]; // 最后一格是付费档
+      if (k && !rows[k]) rows[k] = paid;
     }
     if (!rows.in || !rows.out || !rows.cache) continue;
     const cols = {};
