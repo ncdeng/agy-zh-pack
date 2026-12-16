@@ -21,6 +21,7 @@
 //   - 记下查不到译文的界面文字（v11）：只记像界面文字的（过滤路径、网址、邮箱、文件名、模型名、单个代号），数字换成 # 去重，
 //     注入程序每 30 秒用 takeMissing() 取走，存进数据目录的 i18n-missing.json（只在本机），方便补词典。
 //     不用翻的名字（Antigravity、Swarm 这类）在词典里写成原文和译文相同，就不会再被记下。
+//     v14：智能体或用户写的内容（运行状态行、后台任务、子代理步骤、计划等，见 NO_MISS）照常翻译但不记；记下的带上所在的 data-testid。
 //   - 临时切回英文（v12）：按 Ctrl+Alt+E（macOS 是 Ctrl+Option+E）整页恢复英文，再按一次切回中文；插件面板里也有按钮。
 //     只影响当前窗口、刷新后恢复中文，不改设置。按物理键位判断（不管键盘布局），AltGr+E（有的欧洲键盘用来打 €）不算。
 //     切到英文时按记下的 [原文, 译文] 把页面上的译文换回原文，之后暂停翻译和记录没翻译的文字；切回中文时重新翻一遍。
@@ -63,7 +64,23 @@ function agyI18n(DICT, RULES, OPTS) {
     '[data-testid="mcp-server-row"] .font-medium', // 行里的按钮（Configure、Sign out）照常翻译，只排除服务器名
     '[data-testid="voice-picker-name"]',
     '[data-testid="side-question-tab-header-name"]',
+    '[data-testid="sidebar-agent-hover-card-title"]', // v14：侧边栏悬停卡上的对话名
   ].join(',');
+  // 智能体或用户写的内容出现在对话正文（[data-quotable]）以外的地方：输入框上方的运行状态行、运行中的卡片、后台任务、
+  // 子代理和它的步骤、计划、动态卡片、悬停卡、概览面板里的拉取请求标题等（v14）。这些地方照常翻译（里面也有 “Working”
+  // 这类界面文字），只是查不到译文时不记进“没翻译的界面文字”。2026-12-16 查到记录里约六成是这类内容（任务摘要、步骤说明），
+  // 真正没翻的界面文字被挤掉，记录里还带着用户的机器名、端口。位置是从 2.40.1 的前端代码里查的。
+  const NO_MISS = [
+    'idle-status-text', 'live-status-hover', 'running-items-card', 'running-group', 'ephemeral-tool-status',
+    'aux-pane-floating-composer-status', 'background-task-row',
+    'subagent-node', 'browser-subagent-row', 'browser-subagent-steps', 'browser-subagent-thinking',
+    'computer-subagent-row', 'computer-subagent-steps',
+    'step-plan', 'feed-card-body', 'feed-card-latest-reply', 'feed-card-now-doing', 'feed-details-plan-content',
+    'feed-details-step-plan', 'progress-updates-timeline', 'overview-goals-body', 'conversation-navigator-group-card',
+    'agent-message-bubble', 'queued-messages-card', 'pending-user-messages', 'voice-transcript-summary',
+    'sidebar-agent-hover-card', 'hover-card-description', 'overview-decorator-row-detail', 'vcs-commit-message',
+    'branch-pill-trigger', // 悬停提示是“项目名 · 分支名 (Ctrl+.)”（2.41.1 上按记下的位置查到）
+  ].map((id) => `[data-testid="${id}"]`).join(',');
   const EXCLUDE = [
     '[data-markdown-root]',
     '[aria-label="User message"]',
@@ -98,7 +115,7 @@ function agyI18n(DICT, RULES, OPTS) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 13;
+  const VERSION = 14;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
@@ -189,13 +206,18 @@ function agyI18n(DICT, RULES, OPTS) {
     if (MISS_MODEL.test(t) && t.split(/\s+/).length <= 6 && !/[.!?]$/.test(t)) return false; // 模型名
     return true;
   };
-  const noteMissing = (s) => {
+  // el：文字所在的元素（属性就是元素本身）。交出去的是 [模式, 例子] 或 [模式, 例子, 位置]，位置是最近的 data-testid（v14），
+  // 以后还有智能体内容漏进来时，看位置就知道该把哪里加进 NO_MISS
+  const noteMissing = (s, el) => {
     const t = s.trim();
     if ((OPTS && OPTS.noMissing) || missSeen.size >= 5000 || dict.has(t) || !looksUi(t)) return; // 词典里有的（包括原文和译文相同、故意不翻的名字）不记
     const k = t.replace(/\d+/g, '#');
     if (missSeen.has(k)) return;
-    missSeen.add(k);
-    missNew.push([k, t]);
+    missSeen.add(k); // 不记的也放进来：同一段文字不用每次都查位置（代价是先在 NO_MISS 里见到的界面文字，换词典前在别处也不记）
+    if (el && el.closest && el.closest(NO_MISS)) return;
+    const at = el && el.closest ? el.closest('[data-testid]') : null;
+    const w = at ? String(at.getAttribute('data-testid') || '').slice(0, 80) : '';
+    missNew.push(w ? [k, t, w] : [k, t]);
     if (missNew.length > 500) missNew.shift();
   };
 
@@ -249,7 +271,7 @@ function agyI18n(DICT, RULES, OPTS) {
     if (r === null) {
       if (o && src === o[0] && v !== src) node.nodeValue = src; // 新词典里没有了：恢复原文
       if (o) { origText.delete(node); markOrig(node.parentElement, null, node); }
-      else noteMissing(src); // 没翻过的已经确认不在排除区域里（翻过的这次先不记，免得记下被挪进排除区域的文字）
+      else noteMissing(src, node.parentElement); // 没翻过的已经确认不在排除区域里（翻过的这次先不记，免得记下被挪进排除区域的文字）
       return;
     }
     if (!checked && isExcluded(node.parentElement)) return;
@@ -268,7 +290,7 @@ function agyI18n(DICT, RULES, OPTS) {
     const r = translate(src);
     if (r === null) {
       if (o && src === o[0] && v !== src) el.setAttribute(a, src);
-      if (o) delete m[a]; else noteMissing(src);
+      if (o) delete m[a]; else noteMissing(src, el);
       return;
     }
     if (!m) origAttr.set(el, (m = {}));

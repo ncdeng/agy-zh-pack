@@ -262,7 +262,7 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 
 - HUD only: turn off "Chinese UI" in the plugin panel. Translation only: turn off "Show usage status bar".
 - Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between Chinese and English at any time.
-- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. You can view and clear it under "Advanced" in the plugin panel. To help with the dictionary, paste entries from it into an issue.
+- UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. Text that the agent writes, such as task descriptions, steps and plans, is not recorded. You can view and clear it under "Advanced" in the plugin panel. To help with the dictionary, pick the UI text from it and paste it into an issue.
 - Some descriptions on the settings page come from the Antigravity backend. When the backend changes them, they show in English until the dictionary catches up.
 
 ## Updates
@@ -364,7 +364,7 @@ If you installed from the zip, you can also run `一键卸载` in the extracted 
 
 ## Requirements
 
-- From Antigravity 2.40, use v2.0.29 or later; for 2.35 to 2.39, use v2.0.12 or later. Tested with Antigravity 2.40.0; see [docs/testing.en.md](docs/testing.en.md) for what each version was tested on.
+- From Antigravity 2.40, use v2.0.29 or later; for 2.35 to 2.39, use v2.0.12 or later. Tested with Antigravity 2.41.1; see [docs/testing.en.md](docs/testing.en.md) for what each version was tested on.
 - The plugin runs on the Node bundled with Antigravity. No separate Node.js is needed.
 - The icon font loads from Google Fonts. If it cannot load, choose `unicode` icons in the look settings.
 

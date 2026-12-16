@@ -196,7 +196,7 @@ CMDS.missing = async () => {
   const m = JSON.parse(r.text).missing;
   if (!m) { say('  这个版本的插件没有记录没翻译的文字'); return { ok: 'WARN' }; }
   say(`  ${m.count} 条（文件 ${m.file}），最近见到的 ${m.items.length} 条：`);
-  for (const e of m.items) say(`  ${String(e.n).padStart(4)}× ${JSON.stringify(e.t)}`);
+  for (const e of m.items) say(`  ${String(e.n).padStart(4)}× ${JSON.stringify(e.t)}${e.w ? '  @' + e.w : ''}`);
   return { ok: 'OK', note: m.count + ' 条' };
 };
 // 插件面板（v2.0.15 起的页面）：读各块的文字，开关和分段按钮读当前选中的；截图截整个面板（iframe 自己截，不用算缩放）

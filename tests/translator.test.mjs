@@ -170,6 +170,11 @@ test('Antigravity 2.40.0 的新文字：推迟对话、引导式模型选择、�
   ]);
 });
 
+test('Antigravity 2.41.1 的新文字：Swarm 面板的“卡住了”；升级卡片的版本号按规则翻', () => {
+  const { out } = run(['Stuck: no recent progress', 'Upgrade to Antigravity 2.41.1', 'Upgrade to Antigravity 3.0', 'Upgrade to Antigravity soon']);
+  assert.deepEqual(out, ['卡住了：最近没有进展', '升级到 Antigravity 2.41.1', '升级到 Antigravity 3.0', null]);
+});
+
 test('按句翻译：每句都翻得出来才用，有一句翻不出来整段保持英文', () => {
   const { out } = run([
     'Use Hydrogen for better quality with lower quota usage. Leaving on Dec 15.',
@@ -202,5 +207,57 @@ test('记下没翻译的界面文字：过滤路径、网址、邮箱、文件�
     ['Reviewer', 'Reviewer'],
   ]);
   assert.deepEqual(api.takeMissing(), [], '取走以后清空');
-  assert.equal(api.version, 13);
+  assert.equal(api.version, 14);
+});
+
+// v14：智能体或用户写的内容（后台任务摘要、运行状态行、子代理步骤……）出现在对话正文以外的地方，照常翻译，查不到译文时不记；
+// 记下的带上最近的 data-testid。假元素的 closest 按选择器里有没有某个 testid 来回答
+function runIn(items) {
+  const mk = (tid) => {
+    const el = { nodeType: 1, matches: () => false, hasAttribute: () => false, getAttribute: (a) => (a === 'data-testid' ? tid : null),
+      setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [] };
+    el.closest = (sel) => (tid && (sel === '[data-testid]' || sel.includes(`[data-testid="${tid}"]`)) ? el : null);
+    return el;
+  };
+  const nodes = items.map(([tid, s]) => ({ nodeType: 3, nodeValue: s, parentElement: mk(tid) }));
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.document = { documentElement: {}, body: mk(null), addEventListener() {},
+    createTreeWalker: () => { let i = 0; return { nextNode: () => nodes[i++] || null }; } };
+  const agyI18n = new Function(read('i18n/translator.js') + '\nreturn agyI18n;')();
+  agyI18n(DICT, RULES);
+  return { out: nodes.map((n, i) => (n.nodeValue === items[i][1] ? null : n.nodeValue)), missing: globalThis.window.__agyI18n.takeMissing() };
+}
+
+test('智能体写的内容所在的地方：照常翻译，查不到译文时不记；别处记下的带上所在的 data-testid', () => {
+  const { out, missing } = runIn([
+    ['background-task-row', 'Wake Tailscale and inspect all Basalt log warnings on lab5080'],
+    ['idle-status-text', 'Running GPU parity tests on lab5080'],
+    ['idle-status-text', 'Leaving Soon'], // 状态行里的界面文字照常翻译
+    ['browser-subagent-steps', 'Advance to slide 2 and take screenshots'],
+    ['overview-decorator-row-detail', 'serve: accept UTF-8 BOM in config files'],
+    ['sidebar-agent-hover-card', 'Inspect lab5080 GPU and processes'],
+    ['branch-pill-trigger', 'get-offer · master (Ctrl+.)'],
+    ['settings-panel', 'Brand new setting label'], // 别处的照常记，带位置
+    [null, 'Another brand new label'], // 找不到 data-testid 的照常记，不带位置
+  ]);
+  assert.deepEqual(out, [null, null, '即将下线', null, null, null, null, null, null]);
+  assert.deepEqual(missing, [
+    ['Brand new setting label', 'Brand new setting label', 'settings-panel'],
+    ['Another brand new label', 'Another brand new label'],
+  ]);
+});
+
+// 排除区域只在“改动通知”这条路径上判断（假页面的整页扫描不过滤元素），所以用文字变化来测
+test('侧边栏悬停卡上的对话名不翻译（和词典里的词撞上也不翻）；别处照常翻（对照）', () => {
+  for (const [tid, want] of [['sidebar-agent-hover-card-title', 'Leaving Soon'], ['hover-card-title', 'Leaving Soon'], ['settings-panel', '即将下线']]) {
+    let node;
+    runMutations(({ mk, fire }) => {
+      const p = mk({ isConnected: true, closest: (sel) => (sel.includes(`[data-testid="${tid}"]`) ? p : null) });
+      node = { nodeType: 3, nodeValue: 'Leaving Soon', parentElement: p, isConnected: true };
+      fire([{ type: 'characterData', target: node }]);
+    });
+    assert.equal(node.nodeValue, want, tid);
+  }
 });

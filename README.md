@@ -257,7 +257,7 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 | 单独出现、意思不定的词 | 例如 Plan、Type、Space，保持英文 |
 
 - 只要 HUD：在插件面板里关掉“中文界面”。只要汉化：关掉“显示用量状态栏”。
-- 查不到译文的界面文字记在数据目录的 `i18n-missing.json`，只在本机。插件面板“高级”里可以查看和清空。想帮忙补词典，可以把其中的文字贴到 issue 里。
+- 查不到译文的界面文字记在数据目录的 `i18n-missing.json`，只在本机。智能体写的任务说明、步骤、计划这类内容不记。插件面板“高级”里可以查看和清空。想帮忙补词典，可以挑其中的界面文字贴到 issue 里。
 - 设置页的一部分说明由 Antigravity 后台下发。后台改了文字时，这些地方先变回英文。
 
 ## 更新
@@ -359,7 +359,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugin
 
 ## 环境要求
 
-- Antigravity 2.40 起要用 v2.0.29 或更新的版本，2.35～2.39 要用 v2.0.12 或更新的版本。测试版本是 2.40.0，每一版测了什么见 [docs/testing.md](docs/testing.md)。
+- Antigravity 2.40 起要用 v2.0.29 或更新的版本，2.35～2.39 要用 v2.0.12 或更新的版本。测试版本是 2.41.1，每一版测了什么见 [docs/testing.md](docs/testing.md)。
 - 插件用 Antigravity 自带的 Node 运行，不用另装 Node.js。
 - 图标字体从 Google Fonts 加载。连不上时，在外观里选 `unicode` 图标。
 

@@ -485,9 +485,10 @@ function noteMissing(list) {
   for (const x of list.slice(0, 500)) {
     if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string' || !x[1] || x[0].length > 300 || x[1].length > 300) continue;
     if (dict[x[1]] !== undefined) continue; // 词典里已经有了（别的窗口还在跑旧版翻译器、或者词典刚更新）
+    const w = typeof x[2] === 'string' && x[2] ? x[2].slice(0, 80) : ''; // 翻译器 v14 起：所在元素最近的 data-testid
     const e = m.items[x[0]];
-    if (e) { e.n = (e.n || 1) + 1; e.last = now; e.t = x[1]; }
-    else { m.items[x[0]] = { t: x[1], n: 1, first: now, last: now }; added++; }
+    if (e) { e.n = (e.n || 1) + 1; e.last = now; e.t = x[1]; if (w) e.w = w; }
+    else { m.items[x[0]] = { t: x[1], n: 1, first: now, last: now, ...(w ? { w } : {}) }; added++; }
   }
   const keys = Object.keys(m.items);
   if (keys.length > MISSING_MAX) {
@@ -513,7 +514,7 @@ function missingInfo(limit = 30) {
     if (del) { saveMissing(); log(`i18n: ${del} untranslated text(s) now have translations, removed`); }
   }
   const items = Object.values(m.items).sort((a, b) => (b.last || 0) - (a.last || 0));
-  return { count: items.length, file: MISSING_FILE, items: items.slice(0, limit).map((e) => ({ t: e.t, n: e.n || 1, last: e.last || 0 })) };
+  return { count: items.length, file: MISSING_FILE, items: items.slice(0, limit).map((e) => ({ t: e.t, n: e.n || 1, last: e.last || 0, ...(e.w ? { w: e.w } : {}) })) };
 }
 function clearMissing() {
   missing = { v: 1, items: {} };

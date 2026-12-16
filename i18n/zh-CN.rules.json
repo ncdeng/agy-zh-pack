@@ -602,5 +602,9 @@
   [
     "^(\\d+)% left$",
     "剩余 $1%"
+  ],
+  [
+    "^Upgrade to Antigravity (\\d+(?:\\.\\d+)+)$",
+    "升级到 Antigravity $1"
   ]
 ]
