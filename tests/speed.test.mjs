@@ -53,6 +53,8 @@ test('模型名：界面名优先，老的 CLI 记录用配置名或接口名；
   assert.equal(callModel({ key: 'MODEL_X', resp: 'gemini-4-argon' }), 'Gemini 4 Argon');
   assert.equal(callModel({ key: 'MODEL_Y', resp: 'gemini-4-argon' }), 'gemini-4-argon');
   assert.equal(shortModel('Gemini 4 Hydrogen (High)'), 'Hydrogen (High)');
+  assert.equal(shortModel('Gemini Helium (XHigh)'), 'Helium (XHigh)'); // 2026-12-20 起界面名不带 4
+  assert.equal(shortModel('Gemini 3.5 Flash-Lite'), 'Flash-Lite');
   assert.equal(shortModel('Claude Opus 5.5 (Thinking)'), 'Opus 5.5 (Thinking)');
 });
 

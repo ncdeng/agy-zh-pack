@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "sources": {
     "gemini": "https://aistudio.google.com/docs/pricing",
     "claude": "https://cloud.google.com/model-garden/partner-models/pricing"
@@ -258,6 +258,20 @@
         ]
       ]
     },
+    "gemini-4-helium": {
+      "title": "Gemini Helium",
+      "src": "gemini",
+      "t": [
+        [
+          null,
+          {
+            "in": 1.5,
+            "cache": 0.075,
+            "out": 7.5
+          }
+        ]
+      ]
+    },
     "gemini-4-hydrogen": {
       "title": "Gemini Hydrogen",
       "src": "gemini",
@@ -282,6 +296,20 @@
             "in": 3,
             "cache": 0.15,
             "out": 15
+          }
+        ]
+      ]
+    },
+    "gemini-helium": {
+      "title": "Gemini Helium",
+      "src": "gemini",
+      "t": [
+        [
+          null,
+          {
+            "in": 1.5,
+            "cache": 0.075,
+            "out": 7.5
           }
         ]
       ]

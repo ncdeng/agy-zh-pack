@@ -238,13 +238,14 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 | Gemini 4 Neon (incl. Orchestrator (Neon) planning) | $3 | $0.15 | $15 |
 | Gemini 4 Carbon / Argon (incl. Orchestrator planning) | $2 ($4 from 12-01) | $0.10 ($0.20 from 12-01) | $10 ($20 from 12-01) |
 | Gemini 4 Hydrogen (incl. Orchestrator executor) | $1.50 | $0.075 | $7.50 |
+| Gemini Helium | $1.50 | $0.075 | $7.50 |
 | Gemini 3.8 Flash | $0.75 ($1.50 from 2027-01-01) | $0.075 ($0.15 from the same day) | $3.75 ($7.50 from the same day) |
 | Claude Opus 5.5 | $4 | $0.20 | $20 |
 | Claude Sonnet 5.5 | $2 | $0.10 | $10 |
 
 - Claude cache writes use the 5-minute cache price: Opus 5.5 $5, Sonnet 5.5 $2.50.
-- `gemini-4-hydrogen-tiered-high` (used by the browser subagent) uses the Gemini 4 Hydrogen price. GPT-OSS 120B has no price and is not counted.
-- Sources: Google AI Studio pricing page (2026-11-16; Neon 2026-11-19), Anthropic official prices (2026-11-03). Claude runs through Google Vertex in Antigravity.
+- `gemini-4-hydrogen-tiered-high` (used by the browser subagent) uses the Gemini 4 Hydrogen price, and `gemini-helium-tiered-xhigh` (used by subagents) uses the Gemini Helium price. GPT-OSS 120B has no price and is not counted.
+- Sources: Google AI Studio pricing page (2026-11-16; Neon 2026-11-19; Helium 2026-12-20), Anthropic official prices (2026-11-03). Claude runs through Google Vertex in Antigravity.
 - Prices come from the online table `data/prices.json`, which GitHub Actions checks against the official pricing pages every day. If it cannot be downloaded, the built-in `PRICES` in `statusbar.js` are used.
 - Each call counts on the day it started, at that day's price. `/btw` and forked conversations count only their own calls, not the copied ones.
 

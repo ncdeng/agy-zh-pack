@@ -43,6 +43,18 @@ test('接口名和界面名比较：点号按连字符，Claude 后面带推理�
   assert.equal(sameModel('Gemini 4 Neon (High)', ''), null);
 });
 
+test('2026-12-20 起界面名不带代号 4：接口名去掉代号再比，带版本号的界面名照原样比', () => {
+  const { sameModel } = make();
+  assert.equal(sameModel('Gemini Neon (XHigh)', 'gemini-4-neon'), true);
+  assert.equal(sameModel('Gemini Helium (XHigh)', 'gemini-4-helium'), true);
+  assert.equal(sameModel('Gemini Hydrogen (High)', 'gemini-hydrogen'), true);
+  // 换了模型照样标出来
+  assert.equal(sameModel('Gemini Neon (XHigh)', 'gemini-4-argon'), false);
+  assert.equal(sameModel('Gemini Helium (XHigh)', 'gemini-3.8-flash'), false);
+  // 界面名带版本号时不去代号：3.8 Flash 返回 gemini-4-flash 还是对不上
+  assert.equal(sameModel('Gemini 3.8 Flash (High)', 'gemini-4-flash'), false);
+});
+
 test('对得上：状态栏只写界面名和档位，接口名在悬停说明里', () => {
   const { modelSeg } = make({ models: { M532: 'Gemini 4 Neon (High)' }, resp: { e1: { name: 'gemini-4-neon', full: '' } } });
   const s = modelSeg(md('M532'));

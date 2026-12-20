@@ -234,13 +234,14 @@ Gemini weekly · 7% → est 47% · resets Thu 15:03 · cap ≈ $2,055 ↺
 | Gemini 4 Neon（含 Orchestrator (Neon) 的规划） | $3 | $0.15 | $15 |
 | Gemini 4 Carbon / Argon（含 Orchestrator 的规划） | $2（12-01 起 $4） | $0.10（12-01 起 $0.20） | $10（12-01 起 $20） |
 | Gemini 4 Hydrogen（含 Orchestrator 的执行模型） | $1.50 | $0.075 | $7.50 |
+| Gemini Helium | $1.50 | $0.075 | $7.50 |
 | Gemini 3.8 Flash | $0.75（2027-01-01 起 $1.50） | $0.075（同日起 $0.15） | $3.75（同日起 $7.50） |
 | Claude Opus 5.5 | $4 | $0.20 | $20 |
 | Claude Sonnet 5.5 | $2 | $0.10 | $10 |
 
 - Claude 的缓存写入按 5 分钟缓存计：Opus 5.5 $5，Sonnet 5.5 $2.50。
-- `gemini-4-hydrogen-tiered-high`（浏览器子代理用）按 Gemini 4 Hydrogen 的价格算。GPT-OSS 120B 没有单价，不计入。
-- 出处：Google AI Studio 价格页（2026-11-16；Neon 2026-11-19）、Anthropic 官方价（2026-11-03）。Claude 在 Antigravity 里经 Google Vertex 调用。
+- `gemini-4-hydrogen-tiered-high`（浏览器子代理用）按 Gemini 4 Hydrogen 的价格算，`gemini-helium-tiered-xhigh`（子代理用）按 Gemini Helium 的价格算。GPT-OSS 120B 没有单价，不计入。
+- 出处：Google AI Studio 价格页（2026-11-16；Neon 2026-11-19；Helium 2026-12-20）、Anthropic 官方价（2026-11-03）。Claude 在 Antigravity 里经 Google Vertex 调用。
 - 单价默认用在线价格表 `data/prices.json`，GitHub Actions 每天按官方价格页核对。下载不到时用 `statusbar.js` 里内置的 `PRICES`。
 - 每次调用按它自己开始的时间算进哪一天、用哪一天的单价。`/btw` 和分叉出来的对话只算它们自己的调用，复制过来的旧调用不重复算。
 

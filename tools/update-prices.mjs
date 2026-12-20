@@ -32,7 +32,13 @@ const SOURCES = {
 // 已经宣布下线的模型不放进来：Google 会从价格页删掉它们，删掉以后 data/prices.json 照样留着原来的价（下线以前的调用还要算钱），
 // 不算出问题。要是放着，删掉那天会开一个 issue；同标题的 issue 开着时工作流不再开新的，以后页面真改版了就看不出来。
 // 2026-11-24 去掉 gemini-4-argon、gemini-3.8-flash：Antigravity 模型菜单写着 11-30 下线（Leaving on Nov 30）。
-const REQUIRED = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'claude-opus-5-5', 'claude-sonnet-5-5'];
+// 2026-12-20 加 gemini-helium（agy 新出的 Gemini Helium）。
+const REQUIRED = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'claude-opus-5-5', 'claude-sonnet-5-5'];
+// 别名：{ 再写一份的 ID: 价格页上的 ID }。状态栏按在线表里的 ID 生成匹配规则（statusbar.js 的 setPrices），
+// 价格页的 ID 和 agy 记录里的名字对不上时，在这里补一份同样的价。
+// gemini-4-helium：Gemini Helium 的接口名（调用元数据和 CLI 对话库里的 responseModel）；
+// 配置名 gemini-helium-xhigh、gemini-helium-tiered-xhigh 用价格页的 gemini-helium 就能对上。
+const ALIASES = { 'gemini-4-helium': 'gemini-helium' };
 const MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
 
 const TODAY = arg('--today') || new Date().toISOString().slice(0, 10);
@@ -118,9 +124,10 @@ function parseGemini(md) {
   const out = {};
   for (const sec of String(md).replace(/\r\n/g, '\n').split(/^## /m).slice(1)) {
     const head = sec.split('\n')[0];
-    // 标题行末尾的 ID：旧写法 {% id="gemini-4-carbon" %}，新写法 {#gemini-4-carbon}
+    // 标题行末尾的 ID：旧写法 {% id="gemini-4-carbon" %}，新写法 {#gemini-4-carbon}。
+    // 2026-12-20 起有不带代号数字的 ID（Gemini Helium 是 {#gemini-helium}），原来只收 gemini-<数字> 开头的，把它漏了
     const id = (/\{% id="([^"]+)" %\}/.exec(head) || /\{#([^}\s]+)\}\s*$/.exec(head) || [])[1];
-    if (!id || !/^gemini-\d/.test(id) || /image|live|tts|embedding|robotics|transcribe|translate|omni|nano|decision|banana/i.test(id)) continue;
+    if (!id || !/^gemini-[a-z0-9]/.test(id) || /image|live|tts|embedding|robotics|transcribe|translate|omni|nano|decision|banana/i.test(id)) continue;
     const title = head.replace(/\{%.*?%\}|\{#[^}]*\}/g, '').replace(/\s+/g, ' ').trim();
     const std = standardRows(sec);
     if (!std) continue;
@@ -205,6 +212,7 @@ const oldModels = old.models || {};
 const md = await load('Gemini', arg('--gemini'), SOURCES.gemini, 'text/markdown');
 const html = await load('Claude', arg('--claude'), SOURCES.claude, 'text/html');
 const parsed = { ...(md ? parseGemini(md) : {}), ...(html ? parseClaude(html) : {}) };
+for (const [alias, id] of Object.entries(ALIASES)) if (parsed[id] && !parsed[alias]) parsed[alias] = { ...parsed[id] };
 const models = { ...oldModels }; // 页面上没有了的模型留着原来的价（下架以前的调用还要算钱）
 for (const [id, e] of Object.entries(parsed)) {
   if (!checkRatio(id, oldModels[id] && oldModels[id].t, e.t)) continue;

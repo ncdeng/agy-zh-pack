@@ -659,6 +659,10 @@ function agyStatusBar(CFG) {
     { re: /orchestrator/i, name: 'Carbon', note: say('Orchestrator planning calls, priced as Gemini 4 Carbon', 'Orchestrator 的规划调用，按 Gemini 4 Carbon 价'), k: 'gemini-4-carbon', t: P_CA },
     { re: /flash-worker/i, name: 'Hydrogen', note: say('Execution model gemini-flash-worker-agy (backend display name Gemini 4 Hydrogen (Orchestrator)), priced as Gemini 4 Hydrogen', '执行模型 gemini-flash-worker-agy（后台显示名 Gemini 4 Hydrogen (Orchestrator)），按 Gemini 4 Hydrogen 价'), k: 'gemini-4-hydrogen', t: P_H },
     { re: /gemini-4-neon/i, name: 'Neon', k: 'gemini-4-neon', t: P_NE },
+    // Gemini Helium（agy 2026-12-20 起有）：价格页 ID gemini-helium，标准档 1.5 / 0.075 / 7.5，和 Hydrogen 同价。
+    // 配置名 gemini-helium-xhigh，接口名 gemini-4-helium（带代号 4），两种都认。子代理用的 gemini-helium-tiered-xhigh 价格页没有，按标准价估。
+    { re: /gemini-(4-)?helium-tiered/i, name: 'Helium', note: say('gemini-helium-tiered-xhigh (used by subagents) is not on the official pricing page; estimated at the Gemini Helium standard price', 'gemini-helium-tiered-xhigh（子代理用的）官方价格页没有，按 Gemini Helium 标准价估'), k: 'gemini-helium', t: P_H },
+    { re: /gemini-(4-)?helium/i, name: 'Helium', k: 'gemini-helium', t: P_H },
     { re: /gemini-4-carbon/i, name: 'Carbon', k: 'gemini-4-carbon', t: P_CA },
     { re: /gemini-4-argon/i, name: 'Argon', k: 'gemini-4-argon', t: P_CA },
     // gemini-4-hydrogen-tiered-high：浏览器子代理用的（11-22 见到，模型编号 PLACEHOLDER_M530）。官方价格页没有这个名字，
@@ -1363,10 +1367,13 @@ function agyStatusBar(CFG) {
   // 点号按连字符比较，后面可以多带括号里的推理强度：Claude 的接口名就是这样（"Claude Opus 5.5 (High)" → claude-opus-5-5-high，
   // 2026-11 本机记录）。只比较 Gemini 和 Claude；Orchestrator、GPT-OSS 的接口名是另一套（如 gemini-pro-orchestrator），不比较。
   // 本机记录里对不上的例子：Gemini 3.8 Flash 有一次返回 gemini-3.8-flash-n。
+  // 2026-12-20 起界面名去掉了代号 “4”（“Gemini Neon (XHigh)”、新出的 “Gemini Helium (XHigh)”），接口名还是 gemini-4-neon、gemini-4-helium：
+  // 界面名里 gemini 后面不是数字时，接口名开头的代号数字去掉再比；“Gemini 3.8 Flash” 这类带版本号的界面名照原样比。
   const sameModel = (label, name) => {
     if (!label || !name || !/^(gemini|claude)\b/i.test(label)) return null;
     const base = baseName(label);
-    const n = String(name).toLowerCase().trim().replace(/\./g, '-');
+    let n = String(name).toLowerCase().trim().replace(/\./g, '-');
+    if (/^gemini-[a-z]/.test(base)) n = n.replace(/^gemini-\d+-(?=[a-z])/, 'gemini-');
     const m = /\(([^)]+)\)\s*$/.exec(label);
     return n === base || (!!m && n === base + '-' + m[1].toLowerCase().trim().replace(/\s+/g, '-'));
   };
@@ -2024,7 +2031,7 @@ function agyStatusBar(CFG) {
   const P = '.' + PANEL_CLASS;
   if (!S.panelDays) S.panelDays = 7;
   // 每个价目名一种颜色（白底上不用黄色和浅灰）
-  const MODEL_COLOR = { Neon: 'model', Carbon: 'context', Argon: 'argon', Hydrogen: 'tokens', '3.8 Flash': 'cache', 'Opus 5.5': 'quota', 'Sonnet 5.5': 'run' };
+  const MODEL_COLOR = { Neon: 'model', Carbon: 'context', Argon: 'argon', Hydrogen: 'tokens', Helium: 'timing', '3.8 Flash': 'cache', 'Opus 5.5': 'quota', 'Sonnet 5.5': 'run' };
   const GROUPS = [['gemini', 'Gemini'], ['3p', 'Claude']]; // 额度分组：桶 ID 的前缀（gemini-… / 3p-…）
   const modelGroup = (name) => (name === 'Other' ? '' : /Opus|Sonnet/.test(name) ? '3p' : 'gemini');
   const hasHistory = () => !!(S.history && S.history.days && Object.keys(S.history.days).length);
@@ -3044,8 +3051,8 @@ function agyStatusBar(CFG) {
   };
   // 调用的模型名：界面名（Gemini 4 Hydrogen (High)，思考档位不同的分开）；老的 CLI 记录没有界面名，用配置名或接口名
   const callModel = (r) => r.disp || (r.key && S.enumModel.get(r.key)) || r.resp || String(r.key || '').replace(/^MODEL_/, '');
-  // 表格和图例里写短名（去掉 Gemini 4 / Claude 前缀）
-  const shortModel = (s) => String(s || '').replace(/^Gemini \d+(\.\d+)?\s+/, '').replace(/^Claude\s+/, '');
+  // 表格和图例里写短名（去掉 Gemini 4 / Claude 前缀；2026-12-20 起界面名不带 4，只去掉 Gemini）
+  const shortModel = (s) => String(s || '').replace(/^Gemini\s+(\d+(\.\d+)?\s+)?/, '').replace(/^Claude\s+/, '');
   // 每天的摘要：S.spd = { 日子: { at 算的时间, m: speedSummary 的结果 } }。注入程序每 30 秒读回来存进使用历史（day.spd），
   // 再随 S.history 推回来，所以刷新页面、重启 Antigravity 以后照样有。页面里最多留 60 天
   S.spd = S.spd || {};
@@ -4604,7 +4611,7 @@ ${P} .p-card .row .dim{min-width:2.8em; text-align:right}
 ${P} .p-card .dim{color:var(--k-muted)}
 ${P} .p-card .q{color:var(--k-quota)}
 ${P} .k-model{--kc:var(--k-model)} ${P} .k-context{--kc:var(--k-context)} ${P} .k-cache{--kc:var(--k-cache)} ${P} .k-tokens{--kc:var(--k-tokens)}
-${P} .k-quota{--kc:var(--k-quota)} ${P} .k-quotaw{--kc:var(--k-quotaw, var(--k-quota))} ${P} .k-cost{--kc:var(--k-cost)} ${P} .k-run{--kc:var(--k-run)} ${P} .k-argon{--kc:var(--k-argon)} ${P} .k-muted{--kc:var(--k-muted)}
+${P} .k-quota{--kc:var(--k-quota)} ${P} .k-quotaw{--kc:var(--k-quotaw, var(--k-quota))} ${P} .k-cost{--kc:var(--k-cost)} ${P} .k-run{--kc:var(--k-run)} ${P} .k-argon{--kc:var(--k-argon)} ${P} .k-timing{--kc:var(--k-timing)} ${P} .k-muted{--kc:var(--k-muted)}
 /* 悬停提示（代替系统 title，见 setTip 一节）：挂在 body 上，不挡鼠标；背景色由脚本取元素一带的实际底色。
    pre-wrap（v2.0.17 改，原来是 pre-line）：保留连续空格，悬停里的缩进和按列对齐的小表格（以前的周期、没命中的原因）才对得齐 */
 ${T}{position:fixed; z-index:2147483600; pointer-events:none; box-sizing:border-box; max-width:min(440px, calc(100vw - 16px));
