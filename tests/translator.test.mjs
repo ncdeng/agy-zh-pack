@@ -207,7 +207,7 @@ test('记下没翻译的界面文字：过滤路径、网址、邮箱、文件�
     ['Reviewer', 'Reviewer'],
   ]);
   assert.deepEqual(api.takeMissing(), [], '取走以后清空');
-  assert.equal(api.version, 14);
+  assert.equal(api.version, 15);
 });
 
 // v14：智能体或用户写的内容（后台任务摘要、运行状态行、子代理步骤……）出现在对话正文以外的地方，照常翻译，查不到译文时不记；

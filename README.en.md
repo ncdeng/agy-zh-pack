@@ -261,6 +261,7 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 | Names you or others chose | Conversation titles, project names, files and paths, branches and MCP server names are not translated |
 | Single words with more than one meaning | For example Plan, Type and Space stay in English |
 
+- **Official translations as a fallback**: Antigravity 2.42.0 and later bundle an official Chinese catalog (Google has not turned on the server switch yet, so the UI is still in English). Text that our dictionary does not cover is filled in from this catalog: about 3,900 full strings plus about 1,100 patterns with numbers and names. Our dictionary always comes first, so feature names stay in English and ambiguous single words stay untranslated; the formal "您" in the official text becomes "你". The catalog is read only from Antigravity on your computer; it is not uploaded or shared. Text written by the agent (the status line, task titles and so on) is not changed by these patterns. Turn it off under "Display → Fill in with official translations" in the plugin panel.
 - HUD only: turn off "Chinese UI" in the plugin panel. Translation only: turn off "Show usage status bar".
 - Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between Chinese and English at any time.
 - UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. Text that the agent writes, such as task descriptions, steps and plans, is not recorded. You can view and clear it under "Advanced" in the plugin panel. To help with the dictionary, pick the UI text from it and paste it into an issue.
@@ -325,6 +326,7 @@ Files in the data folder:
 | `look.json` | Look settings and the online update switch |
 | `settings.json` | What to do without the debugging port |
 | `i18n-missing.json` | Untranslated UI text |
+| `official-i18n.json` | Entries and patterns built from the official Chinese catalog bundled with Antigravity (saved per frontend version, replaced after an Antigravity update) |
 | `remote/` | Downloaded dictionary and prices |
 | `inject.log`, `relaunch.log` | Logs |
 

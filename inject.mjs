@@ -41,6 +41,7 @@ import { chooseSource } from './lib/remote-source.mjs';
 import { r4, samePeriod, noteQuota, recordReset, replayFromSamples, BLIP_USE } from './lib/quota.mjs';
 import { parseLogins, accountSpans } from './lib/accounts.mjs';
 import { say } from './lib/lang.mjs';
+import { buildOfficial } from './lib/official-i18n.mjs';
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -249,9 +250,9 @@ function initLook() {
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
-  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
-  // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。
-  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
+  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
+  // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。official（官方中文包，v2.0.38）只在插件面板改，页面不知道这一项
+  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
   if (pick.iconMap && typeof pick.iconMap === 'object') {
@@ -1548,7 +1549,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.37';
+const PACK_VERSION = '2.0.38';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1648,11 +1649,14 @@ function loadRemoteCache() {
   remoteNextAt = !samePack ? now + REMOTE_FIRST_MS
     : Math.max(now + REMOTE_FIRST_MS, (st.okAt || 0) + REMOTE_EVERY_MS, st.at > (st.okAt || 0) ? st.at + REMOTE_RETRY_MS : 0);
 }
-// 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）
-function i18nData() {
+// 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）+ 官方中文包（v2.0.38，排在最后，见 loadOfficial）。
+// withOfficial = false：插件框架（Swarm 面板）用，官方中文包是主窗口的文字，框架里不用
+function i18nData(withOfficial = true) {
   const on = onlineOn();
-  const c = mergedCache;
-  if (c && c.d === assets.dict && c.r === assets.rules && c.rd === remote.dict && c.rr === remote.rules && c.on === on) return c;
+  const off = withOfficial && officialOn() && official && official.dict ? official : null;
+  const slot = withOfficial ? 'o' : 'p';
+  const c = mergedCache && mergedCache[slot];
+  if (c && c.d === assets.dict && c.r === assets.rules && c.rd === remote.dict && c.rr === remote.rules && c.on === on && c.off === off) return c;
   let dict = assets.dict;
   let rules = assets.rules || [];
   if (on && assets.dict) {
@@ -1662,8 +1666,66 @@ function i18nData() {
       rules = [...remote.rules, ...(assets.rules || []).filter((r) => !seen.has(r[0]))];
     }
   }
-  mergedCache = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, dict, rules };
-  return mergedCache;
+  // 官方的排在后面：我们词典里有的条目用我们的（{ ...官方, ...我们 }），官方规则带索引词，翻译器在我们的规则之后才试
+  if (off && dict) {
+    dict = { ...off.dict, ...dict };
+    rules = [...rules, ...off.rules];
+  }
+  if (!mergedCache) mergedCache = {};
+  mergedCache[slot] = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, off, dict, rules };
+  return mergedCache[slot];
+}
+
+// ---------- 官方中文包当后备（v2.0.38） ----------
+// Antigravity 2.42.0 起自带官方文字包（主窗口同源的 /i18n/en.json、/i18n/zh-CN.json，见 lib/official-i18n.mjs 开头）。
+// 连上主窗口后，在页面里取这两个文件（只访问本机的 Antigravity，不联网），配成词典和规则，排在我们自己的后面。
+// 文字包的地址带 ?v=<前端版本>（和 main.js 的一样），按这个版本存进数据目录的 official-i18n.json：下次启动先用存的，
+// 版本没变就不再取；Antigravity 升级后自动换。取不到（老版本 Antigravity 没有文字包）记下原因，10 分钟后再试。
+// 插件面板“显示”里可以关掉（look.json 的 official = 'off'）。
+const OFFICIAL_FILE = path.join(DATA, 'official-i18n.json');
+const OFFICIAL_RETRY_MS = 10 * 60 * 1000;
+let official = null; // { v, at, dict, rules, stats }
+const officialState = { busy: false, err: '', tryAt: 0, v: '' };
+const officialOn = () => (readLook() || {}).official !== 'off';
+function readOfficialCache() {
+  try {
+    const o = readJsonKeep(OFFICIAL_FILE);
+    if (o && o.dict && typeof o.dict === 'object' && Array.isArray(o.rules)) official = o;
+  } catch {}
+}
+async function loadOfficial(sess) {
+  if (officialState.busy || Date.now() < officialState.tryAt) return;
+  officialState.busy = true;
+  try {
+    const v = await cdpEval(sess, `(() => { const u = [...document.scripts].map((s) => s.src).find((x) => /\\/main\\.js\\?v=/.test(x || '')); return u ? new URL(u).searchParams.get('v') || '' : ''; })()`);
+    if (typeof v !== 'string') return; // 页面没回答：下次连上再试
+    officialState.v = v;
+    if (official && official.v === v) { officialState.err = ''; return; }
+    const q = v ? '?v=' + encodeURIComponent(v) : '';
+    const en = JSON.parse(await pageFetch(sess, '/i18n/en.json' + q));
+    const zh = JSON.parse(await pageFetch(sess, '/i18n/zh-CN.json' + q));
+    const t0 = Date.now();
+    const built = buildOfficial(en, zh);
+    if (built.stats.plain + built.stats.rules < 50) throw Error('too few entries');
+    official = { v, at: Date.now(), dict: built.dict, rules: built.rules, stats: built.stats };
+    officialState.err = '';
+    try { writeFileSafe(OFFICIAL_FILE, JSON.stringify(official)); } catch (e) { log(`write official-i18n.json failed: ${e.message}`); }
+    log(`official zh-CN catalog (v=${v || '?'}): ${built.stats.plain} entries, ${built.stats.rules} rules, ${built.stats.ambiguous} ambiguous, ${built.stats.skipped} skipped (${Date.now() - t0} ms)`);
+    mergedCache = null;
+    if (officialOn() && zhOn()) for (const s of sessions.values()) apply(s).catch(() => {});
+  } catch (e) {
+    officialState.err = String((e && e.message) || e).slice(0, 120);
+    officialState.tryAt = Date.now() + OFFICIAL_RETRY_MS;
+    log(`official zh-CN catalog not loaded: ${officialState.err}`);
+  } finally {
+    officialState.busy = false;
+  }
+}
+function officialStatus() {
+  return {
+    on: officialOn(), v: (official && official.v) || '', err: officialState.err,
+    n: official && official.stats ? official.stats.plain : 0, r: official && official.stats ? official.stats.rules : 0,
+  };
 }
 // 交给状态栏的：版本号、开关、在线价格表、最新版本号、检查情况
 function remoteForPage() {
@@ -1824,6 +1886,7 @@ function connect(target) {
       await apply(sess);
       log(`injected into ${target.id.slice(0, 8)} ${target.url.slice(0, 60)}`);
       await maybeReload(sess, target);
+      loadOfficial(sess).catch(() => {}); // 官方中文包：版本变了才取（v2.0.38）
     } catch (e) {
       log(`inject failed: ${e.message}`);
       ws.close();
@@ -1893,7 +1956,7 @@ const FRAME_I18N = [{
 const frames = new Map(); // targetId -> { ws, send, scriptId, cfg }
 const frameFailAt = new Map(); // targetId -> 上次连接失败的时间
 function frameScript(cfg) {
-  const i18 = i18nData();
+  const i18 = i18nData(false);
   if (!zhOn() || !i18.dict || !assets.translator) return I18N_OFF_JS;
   return `try { (${assets.translator})(${JSON.stringify(i18.dict)}, ${JSON.stringify(i18.rules || [])}, ${JSON.stringify(cfg.opts)}); } catch (e) { console.warn('agy i18n', e); }`;
 }
@@ -2189,6 +2252,7 @@ function main() {
   initLook();
   loadAssets();
   loadRemoteCache();
+  readOfficialCache();
   setTimeout(() => { backfillHistory().catch((e) => log(`usage backfill failed: ${e.message}`)); }, 15000); // 启动 15 秒后补算一次（每个版本只跑一次）
   const loop = async () => {
     try { await tick(); } catch (e) { log(`tick error: ${e.message}`); }
@@ -2255,6 +2319,7 @@ function setLookFlag(key, on, what) {
   if ((key === 'zh' ? zhOn() : l[key] !== 'off') === !!on) return; // zh 可能是 auto，要看实际开没开
   saveLook({ ...l, [key]: on ? 'on' : 'off', at: Date.now() });
   log(`${what} ${on ? 'on' : 'off'}`);
+  if (key === 'official') mergedCache = null;
   for (const s of sessions.values()) apply(s).catch(() => {});
   tipWas = tipZh();
   if (key === 'zh') applyFrames();
@@ -2330,12 +2395,14 @@ globalThis.__agyZh = {
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
     zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(), lang: tipZh() ? 'zh' : 'en',
+    official: officialStatus(),
   }),
   // 插件面板（v2.0.15）：状态栏那边的数、打开每日用量面板、两个开关
   panelData,
   openView,
   setZh: (on) => setLookFlag('zh', on, 'chinese ui'),
   setBar: (on) => setLookFlag('statusbar', on, 'status bar'),
+  setOfficial: (on) => setLookFlag('official', on, 'official zh-CN catalog'),
   setPal,
   setColors,
   setHide,

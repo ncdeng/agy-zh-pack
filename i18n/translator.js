@@ -22,6 +22,10 @@
 //     注入程序每 30 秒用 takeMissing() 取走，存进数据目录的 i18n-missing.json（只在本机），方便补词典。
 //     不用翻的名字（Antigravity、Swarm 这类）在词典里写成原文和译文相同，就不会再被记下。
 //     v14：智能体或用户写的内容（运行状态行、后台任务、子代理步骤、计划等，见 NO_MISS）照常翻译但不记；记下的带上所在的 data-testid。
+//   - 官方中文包的规则（v15，v2.0.38）：规则带第三项“索引词”（[正则, 替换, 索引词]）的是从 Antigravity 自带的官方中文包配出来的
+//     （见 ../lib/official-i18n.mjs），有上千条，不逐条试：按文字里出现的单词（小写）找同一索引词下的几条，排在我们自己的规则后面，
+//     只用于 400 字以内的文字。官方规则带占位符（“Deleted "X".”），套在智能体写的内容上会翻出半中半英，
+//     所以用到官方规则的文字在 NO_MISS 区域（运行状态行、任务标题等）里不翻；精确匹配的词条照旧翻。
 //   - 临时切回英文（v12）：按 Ctrl+Alt+E（macOS 是 Ctrl+Option+E）整页恢复英文，再按一次切回中文；插件面板里也有按钮。
 //     只影响当前窗口、刷新后恢复中文，不改设置。按物理键位判断（不管键盘布局），AltGr+E（有的欧洲键盘用来打 €）不算。
 //     切到英文时按记下的 [原文, 译文] 把页面上的译文换回原文，之后暂停翻译和记录没翻译的文字；切回中文时重新翻一遍。
@@ -115,7 +119,7 @@ function agyI18n(DICT, RULES, OPTS) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 14;
+  const VERSION = 15;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
@@ -130,23 +134,46 @@ function agyI18n(DICT, RULES, OPTS) {
 
   let dict = new Map();
   let rules = [];
+  let fallback = new Map(); // 官方规则（v15）：索引词 → [[正则, 替换], …]
   let memo = new Map(); // 文字 → 译文或 null（只记 200 字以内的；规则要逐条试，记下来同一段文字下次不用再试）
+  let memoFb = new Set(); // memo 里哪些文字的译文用到了官方规则
   const load = (d, r) => {
     dict = new Map(Object.entries(d || {}));
     memo = new Map();
+    memoFb = new Set();
     rules = [];
-    for (const [pat, rep] of [...(r || []), ...((OPTS && OPTS.rules) || [])]) {
-      try { rules.push([new RegExp(pat), rep]); } catch (e) { /* 规则写错就跳过 */ }
+    fallback = new Map();
+    for (const x of [...(r || []), ...((OPTS && OPTS.rules) || [])]) {
+      let re;
+      try { re = new RegExp(x[0]); } catch (e) { continue; } // 规则写错就跳过
+      if (typeof x[2] !== 'string' || !x[2]) { rules.push([re, x[1]]); continue; }
+      const list = fallback.get(x[2]);
+      if (list) list.push([re, x[1]]); else fallback.set(x[2], [[re, x[1]]]);
     }
   };
   load(DICT, RULES);
 
-  // 一段短文字：先查词典，再试规则
+  // 一段短文字：先查词典，再试我们的规则，最后按单词找官方规则（用到时 usedFb = true）
+  let usedFb = false;
+  const WORD = /[A-Za-z][A-Za-z']*/g;
   const lookup = (t) => {
     let v = dict.get(t);
     if (v === undefined && t.length <= 120) {
       for (const [re, rep] of rules) {
         if (re.test(t)) { v = t.replace(re, rep); break; }
+      }
+    }
+    if (v === undefined && fallback.size && t.length <= 400) {
+      const seen = new Set();
+      for (const w of t.match(WORD) || []) {
+        const k = w.toLowerCase();
+        if (k.length < 3 || seen.has(k)) continue;
+        seen.add(k);
+        const list = fallback.get(k);
+        if (!list) continue;
+        for (const [re, rep] of list) {
+          if (re.test(t)) { usedFb = true; return t.replace(re, rep); }
+        }
       }
     }
     return v;
@@ -162,18 +189,25 @@ function agyI18n(DICT, RULES, OPTS) {
     if (v === undefined) return undefined;
     return /[。？！.?!…]$/.test(v) ? v : v + e;
   };
-  // 返回译文（保留原来的首尾空白）；不需要翻译时返回 null
+  // 返回译文（保留原来的首尾空白）；不需要翻译时返回 null。lastFb：这次的译文有没有用到官方规则（v15）
+  let lastFb = false;
   const translate = (s) => {
+    lastFb = false;
     if (!s || s.length > 1000 || !HAS_LATIN.test(s)) return null; // 内置技能说明有 400~600 字
-    if (s.length > 200) return translateNow(s);
+    if (s.length > 200) { usedFb = false; const r = translateNow(s); lastFb = usedFb && r !== null; return r; }
     let r = memo.get(s);
     if (r === undefined) {
+      usedFb = false;
       r = translateNow(s);
-      if (memo.size >= 5000) memo.clear();
+      if (memo.size >= 5000) { memo.clear(); memoFb.clear(); }
       memo.set(s, r);
+      if (usedFb && r !== null) memoFb.add(s);
     }
+    lastFb = r !== null && memoFb.has(s);
     return r;
   };
+  // 用到官方规则的译文，在智能体写的内容里不用（见文件开头 v15）
+  const strictHere = (el) => lastFb && !!el && !!el.closest && el.closest(NO_MISS) !== null;
   const translateNow = (s) => {
     const t = s.trim();
     let v = lookup(t);
@@ -267,7 +301,8 @@ function agyI18n(DICT, RULES, OPTS) {
     if (!checked && !o && isExcludedCached(node.parentElement)) return; // 没翻过的、在排除区域里的：不用翻译就能跳过
     const v = node.nodeValue;
     const src = o && v === o[1] ? o[0] : v; // 还是我们写的译文：按原文重翻
-    const r = translate(src);
+    let r = translate(src);
+    if (r !== null && strictHere(node.parentElement)) r = null; // 官方规则不用在智能体写的内容上（v15）
     if (r === null) {
       if (o && src === o[0] && v !== src) node.nodeValue = src; // 新词典里没有了：恢复原文
       if (o) { origText.delete(node); markOrig(node.parentElement, null, node); }
@@ -287,7 +322,8 @@ function agyI18n(DICT, RULES, OPTS) {
     let m = origAttr.get(el);
     const o = m && m[a];
     const src = o && v === o[1] ? o[0] : v;
-    const r = translate(src);
+    let r = translate(src);
+    if (r !== null && strictHere(el)) r = null;
     if (r === null) {
       if (o && src === o[0] && v !== src) el.setAttribute(a, src);
       if (o) delete m[a]; else noteMissing(src, el);

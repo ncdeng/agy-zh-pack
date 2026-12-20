@@ -25,6 +25,7 @@ async function startFake(t) {
     openView: async (view, day) => { calls.push(['openView', view, day]); return true; },
     setZh: (on) => calls.push(['setZh', on]),
     setBar: (on) => calls.push(['setBar', on]),
+    setOfficial: (on) => calls.push(['setOfficial', on]),
     log: () => {},
   };
   const ctx = { zh, update: { status: () => ({}) }, relaunch: { info: () => ({}) } };
@@ -77,8 +78,9 @@ test('新加的操作：open-view 转交页面和日期，zh / statusbar 转成�
   assert.deepEqual(await (await post({ action: 'open-view', view: 'calls', day: '2026-11-25' })).json(), { ok: true });
   assert.equal((await post({ action: 'zh', on: 0 })).status, 200);
   assert.equal((await post({ action: 'statusbar', on: 'yes' })).status, 200);
+  assert.equal((await post({ action: 'official', on: '' })).status, 200); // 补充官方译文（v2.0.38）
   assert.equal((await post({ action: 'rm-rf' })).status, 400);
-  assert.deepEqual(calls, [['openView', 'calls', '2026-11-25'], ['setZh', false], ['setBar', true]]);
+  assert.deepEqual(calls, [['openView', 'calls', '2026-11-25'], ['setZh', false], ['setBar', true], ['setOfficial', false]]);
 });
 
 test('首页是网页，不缓存', async (t) => {

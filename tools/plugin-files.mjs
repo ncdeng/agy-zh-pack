@@ -14,6 +14,7 @@ export const PLUGIN_FILES = [
   'lib/quota.mjs',
   'lib/accounts.mjs',
   'lib/lang.mjs',
+  'lib/official-i18n.mjs',
   'inject.mjs',
   'statusbar.js',
   'debug-port.ps1',
