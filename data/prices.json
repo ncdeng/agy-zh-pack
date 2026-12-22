@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-20",
+  "updated": "2026-12-22",
   "sources": {
     "gemini": "https://aistudio.google.com/docs/pricing",
     "claude": "https://cloud.google.com/model-garden/partner-models/pricing"
@@ -111,6 +111,21 @@
         ]
       ]
     },
+    "claude-opus-5-6": {
+      "title": "Claude Opus 5.6",
+      "src": "claude",
+      "t": [
+        [
+          null,
+          {
+            "in": 4,
+            "cache": 0.2,
+            "cw": 5,
+            "out": 20
+          }
+        ]
+      ]
+    },
     "claude-sonnet-4-6": {
       "title": "Claude Sonnet 4.6",
       "src": "claude",
@@ -143,6 +158,21 @@
     },
     "claude-sonnet-5-5": {
       "title": "Claude Sonnet 5.5",
+      "src": "claude",
+      "t": [
+        [
+          null,
+          {
+            "in": 2,
+            "cache": 0.1,
+            "cw": 2.5,
+            "out": 10
+          }
+        ]
+      ]
+    },
+    "claude-sonnet-5-6": {
+      "title": "Claude Sonnet 5.6",
       "src": "claude",
       "t": [
         [
