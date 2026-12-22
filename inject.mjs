@@ -250,9 +250,9 @@ function initLook() {
 function saveLook(pick) {
   const keep = {};
   const prev = readLook() || {};
-  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
-  // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。official（官方中文包，v2.0.38）只在插件面板改，页面不知道这一项
-  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
+  for (const k of ['pal', 'skin', 'bar', 'dense', 'online', 'zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official', 'market']) if (typeof pick[k] === 'string') keep[k] = pick[k].slice(0, 24);
+  // 旧版本的页面交来的外观里没有这些字段时沿用文件里的值。official（官方中文包，v2.0.38）、market（插件市场译文，v2.0.39）只在插件面板改，页面不知道这两项
+  for (const k of ['zh', 'statusbar', 'plang', 'quotaSource', 'quotaNum', 'official', 'market']) if (keep[k] === undefined && typeof prev[k] === 'string') keep[k] = prev[k];
   if (typeof pick.icons === 'boolean' || typeof pick.icons === 'string') keep.icons = typeof pick.icons === 'string' ? pick.icons.slice(0, 24) : pick.icons;
   // v1.6：每一项单独选的图标 { 项目名: 图标名 }，最多 16 项
   if (pick.iconMap && typeof pick.iconMap === 'object') {
@@ -481,12 +481,14 @@ function noteMissing(list) {
   const m = readMissing();
   if (m[UNREAD]) return;
   const dict = i18nData().dict || {};
+  const noMarket = !marketDict();
   const now = Date.now();
   let added = 0;
   for (const x of list.slice(0, 500)) {
     if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string' || !x[1] || x[0].length > 300 || x[1].length > 300) continue;
     if (dict[x[1]] !== undefined) continue; // 词典里已经有了（别的窗口还在跑旧版翻译器、或者词典刚更新）
     const w = typeof x[2] === 'string' && x[2] ? x[2].slice(0, 80) : ''; // 翻译器 v14 起：所在元素最近的 data-testid
+    if (noMarket && MARKET_AT.test(w)) continue; // 插件市场的译文关着或还没下载：那里的英文不算漏翻
     const e = m.items[x[0]];
     if (e) { e.n = (e.n || 1) + 1; e.last = now; e.t = x[1]; if (w) e.w = w; }
     else { m.items[x[0]] = { t: x[1], n: 1, first: now, last: now, ...(w ? { w } : {}) }; added++; }
@@ -1549,7 +1551,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.38';
+const PACK_VERSION = '2.0.39';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1560,15 +1562,21 @@ const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE]
 ];
 // 问 main 分支最新提交的地址：按提交下载，哪个镜像给的都一样新（见 lib/remote-source.mjs）
 const REMOTE_REF_URL = 'https://api.github.com/repos/ncdeng/agy-zh-pack/git/ref/heads/main';
-const REMOTE_FILES = [['meta', 'data/meta.json'], ['prices', 'data/prices.json'], ['dict', 'i18n/zh-CN.json'], ['rules', 'i18n/zh-CN.rules.json']];
+const REMOTE_FILES = [['meta', 'data/meta.json'], ['prices', 'data/prices.json'], ['dict', 'i18n/zh-CN.json'], ['rules', 'i18n/zh-CN.rules.json'], ['market', 'i18n/zh-CN.market.json']];
 const REMOTE_EVERY_MS = 6 * 3600e3; // 成功以后隔多久再查
 const REMOTE_RETRY_MS = 30 * 60e3; // 失败以后隔多久重试
 const REMOTE_FIRST_MS = 60e3; // 注入程序启动后多久第一次查（让 Antigravity 先加载完）
-const remote = { dict: null, rules: null, prices: null, meta: null, state: {} };
+const remote = { dict: null, rules: null, prices: null, meta: null, market: null, state: {} };
 let remoteNextAt = 0;
 let remoteBusy = false;
 let mergedCache = null;
 const onlineOn = () => { const l = readLook(); return !(l && l.online === 'off'); };
+// 插件市场的译文（v2.0.39）：插件的说明、示例提示词、技能说明，字数是主词典的好几倍，所以单独一个文件，不随插件分发，
+// 开关打开时才从仓库下载。插件面板“显示”里可以关掉（look.json 的 market = 'off'）；关掉“词典和价格”的在线更新时也不用
+const marketOn = () => (readLook() || {}).market !== 'off';
+const marketDict = () => (onlineOn() && marketOn() && remote.market) || null;
+// 插件市场页面和插件详情页里的位置（翻译器记下的 data-testid）
+const MARKET_AT = /^(customization-card|customizations-marketplace|plugin-detail|plugin-suggested-prompt|featured-carousel|marketplace-|third-party-tools)/;
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 校验：不通过就抛错（带原因），通过就返回清理过的对象
@@ -1579,6 +1587,13 @@ function checkDict(o) {
   const local = isObj(assets.dict) ? Object.keys(assets.dict).length : 0;
   const n = Object.keys(out).length;
   if (n < 500 || n < local * 0.8) throw Error(`only ${n} entries (bundled ${local})`); // 防止取到半截文件
+  return out;
+}
+function checkMarket(o) {
+  if (!isObj(o)) throw Error('not an object');
+  const out = {};
+  for (const [k, v] of Object.entries(o)) if (k && typeof v === 'string' && v && k.length <= 2000 && v.length <= 2000) out[k] = v;
+  if (Object.keys(out).length < 100) throw Error(`only ${Object.keys(out).length} entries`);
   return out;
 }
 function checkRules(a) {
@@ -1622,7 +1637,7 @@ function checkMeta(o) {
   // at：发布时刻（v2.0.35 起，自动更新用它算满没满 1 天，见 lib/update.mjs 的 autoAt）
   return { latest: o.latest, date: DAY_RE.test(String(o.date)) ? o.date : '', ...(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(o.at)) && Date.parse(o.at) > 0 ? { at: o.at } : {}) };
 }
-const REMOTE_CHECK = { dict: checkDict, rules: checkRules, prices: checkPrices, meta: checkMeta };
+const REMOTE_CHECK = { dict: checkDict, rules: checkRules, prices: checkPrices, meta: checkMeta, market: checkMarket };
 const WITH_SCHEMA = new Set(['prices', 'meta']); // 这两种文件要求 schema: 1
 const remoteFile = (rel) => path.join(REMOTE_DIR, path.basename(rel));
 function saveRemoteState() {
@@ -1649,14 +1664,15 @@ function loadRemoteCache() {
   remoteNextAt = !samePack ? now + REMOTE_FIRST_MS
     : Math.max(now + REMOTE_FIRST_MS, (st.okAt || 0) + REMOTE_EVERY_MS, st.at > (st.okAt || 0) ? st.at + REMOTE_RETRY_MS : 0);
 }
-// 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）+ 官方中文包（v2.0.38，排在最后，见 loadOfficial）。
-// withOfficial = false：插件框架（Swarm 面板）用，官方中文包是主窗口的文字，框架里不用
+// 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）+ 插件市场的译文（v2.0.39）+ 官方中文包（v2.0.38，排在最后，见 loadOfficial）。
+// withOfficial = false：插件框架（Swarm 面板）用，插件市场和官方中文包是主窗口的文字，框架里不用
 function i18nData(withOfficial = true) {
   const on = onlineOn();
   const off = withOfficial && officialOn() && official && official.dict ? official : null;
+  const mk = withOfficial ? marketDict() : null;
   const slot = withOfficial ? 'o' : 'p';
   const c = mergedCache && mergedCache[slot];
-  if (c && c.d === assets.dict && c.r === assets.rules && c.rd === remote.dict && c.rr === remote.rules && c.on === on && c.off === off) return c;
+  if (c && c.d === assets.dict && c.r === assets.rules && c.rd === remote.dict && c.rr === remote.rules && c.on === on && c.off === off && c.mk === mk) return c;
   let dict = assets.dict;
   let rules = assets.rules || [];
   if (on && assets.dict) {
@@ -1666,13 +1682,14 @@ function i18nData(withOfficial = true) {
       rules = [...remote.rules, ...(assets.rules || []).filter((r) => !seen.has(r[0]))];
     }
   }
+  if (mk && dict) dict = { ...mk, ...dict };
   // 官方的排在后面：我们词典里有的条目用我们的（{ ...官方, ...我们 }），官方规则带索引词，翻译器在我们的规则之后才试
   if (off && dict) {
     dict = { ...off.dict, ...dict };
     rules = [...rules, ...off.rules];
   }
   if (!mergedCache) mergedCache = {};
-  mergedCache[slot] = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, off, dict, rules };
+  mergedCache[slot] = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, off, mk, dict, rules };
   return mergedCache[slot];
 }
 
@@ -1726,6 +1743,10 @@ function officialStatus() {
     on: officialOn(), v: (official && official.v) || '', err: officialState.err,
     n: official && official.stats ? official.stats.plain : 0, r: official && official.stats ? official.stats.rules : 0,
   };
+}
+// 交给插件面板的：开关、条数（0 = 还没下载）、上次检查有没有失败
+function marketStatus() {
+  return { on: marketOn(), n: remote.market ? Object.keys(remote.market).length : 0, err: /(^|; )market/.test((remote.state || {}).err || '') };
 }
 // 交给状态栏的：版本号、开关、在线价格表、最新版本号、检查情况
 function remoteForPage() {
@@ -1788,7 +1809,7 @@ async function checkRemote() {
     const base = src.base;
     const got = { meta: src.metaText };
     for (const [key, rel] of REMOTE_FILES) {
-      if (key === 'meta') continue;
+      if (key === 'meta' || (key === 'market' && !marketOn())) continue;
       try { got[key] = await getText(src.fileBase + rel); } catch (e) { problems.push(`${key}: ${e.message}`); }
     }
     const changed = [];
@@ -1805,14 +1826,16 @@ async function checkRemote() {
     }
     Object.assign(st, { okAt: Date.now(), host: base, ref: src.ref || '', err: problems.join('; ').slice(0, 300), pack: PACK_VERSION });
     if (changed.length) st.changedAt = Date.now();
-    remoteNextAt = Date.now() + REMOTE_EVERY_MS;
+    // 插件市场的译文开着却还没有：查的时候才打开开关的，马上再查一次；没下载到的，半小时后重试
+    const noMk = marketOn() && !remote.market;
+    remoteNextAt = Date.now() + (!noMk ? REMOTE_EVERY_MS : problems.some((p) => p.startsWith('market')) ? REMOTE_RETRY_MS : 0);
     const how = src.ref ? ` @${src.ref.slice(0, 7)}` : ` (branch${src.notes.length ? ': ' + src.notes.join('; ').slice(0, 200) : ''})`;
     log(`remote update via ${new URL(base).host}${how}${sess ? '' : ' (no window, fetched by node)'}: ${changed.length ? 'changed ' + changed.join(', ') : 'no change'}` +
-      (remote.dict ? `, dict ${Object.keys(remote.dict).length}` : '') + (remote.rules ? `, rules ${remote.rules.length}` : '') +
+      (remote.dict ? `, dict ${Object.keys(remote.dict).length}` : '') + (remote.rules ? `, rules ${remote.rules.length}` : '') + (remote.market ? `, market ${Object.keys(remote.market).length}` : '') +
       (remote.prices ? `, prices ${remote.prices.updated}` : '') + (remote.meta ? `, latest ${remote.meta.latest}` : '') +
       (problems.length ? `; problems: ${st.err}` : ''));
     saveRemoteState();
-    await pushRemote(changed.includes('dict') || changed.includes('rules'));
+    await pushRemote(changed.includes('dict') || changed.includes('rules') || changed.includes('market'));
   } catch (e) {
     st.err = String(e.message || e).slice(0, 300);
     remoteNextAt = Date.now() + REMOTE_RETRY_MS;
@@ -2319,7 +2342,8 @@ function setLookFlag(key, on, what) {
   if ((key === 'zh' ? zhOn() : l[key] !== 'off') === !!on) return; // zh 可能是 auto，要看实际开没开
   saveLook({ ...l, [key]: on ? 'on' : 'off', at: Date.now() });
   log(`${what} ${on ? 'on' : 'off'}`);
-  if (key === 'official') mergedCache = null;
+  if (key === 'official' || key === 'market') mergedCache = null;
+  if (key === 'market' && on && !remote.market) remoteNextAt = 0; // 还没下载过：马上查一次，下载好后自动换上
   for (const s of sessions.values()) apply(s).catch(() => {});
   tipWas = tipZh();
   if (key === 'zh') applyFrames();
@@ -2395,7 +2419,7 @@ globalThis.__agyZh = {
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
     zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(), lang: tipZh() ? 'zh' : 'en',
-    official: officialStatus(),
+    official: officialStatus(), market: marketStatus(),
   }),
   // 插件面板（v2.0.15）：状态栏那边的数、打开每日用量面板、两个开关
   panelData,
@@ -2403,6 +2427,7 @@ globalThis.__agyZh = {
   setZh: (on) => setLookFlag('zh', on, 'chinese ui'),
   setBar: (on) => setLookFlag('statusbar', on, 'status bar'),
   setOfficial: (on) => setLookFlag('official', on, 'official zh-CN catalog'),
+  setMarket: (on) => setLookFlag('market', on, 'plugin marketplace translations'),
   setPal,
   setColors,
   setHide,

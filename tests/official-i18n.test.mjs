@@ -146,8 +146,8 @@ test('翻译器：官方规则排在我们的规则后面、按单词找；用�
 
 // ---------- inject.mjs 的 i18nData：自带 < 在线 < 我们的都优先于官方；关掉官方、框架里不用 ----------
 const block = cut('inject.mjs', '// 交给翻译器的词典和规则：', '// ---------- 官方中文包当后备（v2.0.38）');
-const mkData = (env) => new Function('assets', 'remote', 'onlineOn', 'officialOn', 'official', 'let mergedCache = null;\n' + block + '\nreturn i18nData;')(
-  env.assets, env.remote, () => env.online, () => env.officialOn, env.official);
+const mkData = (env) => new Function('assets', 'remote', 'onlineOn', 'officialOn', 'official', 'marketDict', 'let mergedCache = null;\n' + block + '\nreturn i18nData;')(
+  env.assets, env.remote, () => env.online, () => env.officialOn, env.official, () => null);
 
 test('i18nData：我们的词典和规则优先，官方的排在最后；关掉官方或框架里（withOfficial = false）不带官方的', () => {
   const official = { dict: { Settings: '设定（官方）', 'New text': '新文字' }, rules: [['^x$', 'y', 'xx']] };

@@ -7,7 +7,7 @@ import { readJson, cutInject } from './_helpers.mjs';
 const dict = readJson('i18n/zh-CN.json');
 const rules = readJson('i18n/zh-CN.rules.json');
 const code = cutInject('const isObj =', 'const REMOTE_CHECK');
-const check = new Function('assets', code + '\nreturn { checkDict, checkRules, checkPrices, checkMeta };')({ dict, rules });
+const check = new Function('assets', code + '\nreturn { checkDict, checkRules, checkPrices, checkMeta, checkMarket };')({ dict, rules });
 
 test('词典：键和译文都是非空字符串，插件的校验能通过', () => {
   for (const [k, v] of Object.entries(dict)) {
@@ -16,6 +16,19 @@ test('词典：键和译文都是非空字符串，插件的校验能通过', ()
     assert.ok(v.length > 0, `译文是空的：${k}`);
   }
   assert.equal(Object.keys(check.checkDict(dict)).length, Object.keys(dict).length, '校验时有条目被丢掉了（键或译文太长）');
+});
+
+test('插件市场的译文：插件的校验能通过、不和主词典重复、长度在翻译器上限以内', () => {
+  const market = readJson('i18n/zh-CN.market.json');
+  for (const [k, v] of Object.entries(market)) {
+    assert.ok(k.trim() && k === k.trim(), `键要去掉首尾空白：${JSON.stringify(k.slice(0, 80))}`);
+    assert.ok(typeof v === 'string' && v.trim(), `译文是空的：${k.slice(0, 80)}`);
+    assert.ok(k.length <= 1500, `超过翻译器的长度上限：${k.slice(0, 80)}`);
+    assert.equal(dict[k], undefined, `主词典里已经有了：${k.slice(0, 80)}`);
+  }
+  assert.equal(Object.keys(check.checkMarket(market)).length, Object.keys(market).length);
+  assert.throws(() => check.checkMarket({ a: 'b' }), /only 1 entries/);
+  assert.throws(() => check.checkMarket([]), /not an object/);
 });
 
 test('规则：每条都是 [正则, 替换]，正则能编译，插件的校验能通过', () => {

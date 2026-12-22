@@ -9,6 +9,7 @@ on:
     paths:
       - 'i18n/zh-CN.json'
       - 'i18n/zh-CN.rules.json'
+      - 'i18n/zh-CN.market.json'
       - 'data/**'
       - 'package/install.sh'
       - 'package/install.ps1'
@@ -26,7 +27,7 @@ jobs:
     steps:
       - name: Purge jsDelivr cache
         run: |
-          for f in i18n/zh-CN.json i18n/zh-CN.rules.json data/prices.json data/meta.json package/install.sh package/install.ps1 package/web-install.mjs package/app/setup.mjs; do
+          for f in i18n/zh-CN.json i18n/zh-CN.rules.json i18n/zh-CN.market.json data/prices.json data/meta.json package/install.sh package/install.ps1 package/web-install.mjs package/app/setup.mjs; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/$f" || echo 000)
             echo "$f $code"
           done

@@ -75,6 +75,7 @@ The private key is kept on the author's computer, encrypted with Windows DPAPI (
 | `i18n/translator.js` | Translator (runs in the page) |
 | `i18n/zh-CN.json` | Dictionary: English UI text → Chinese |
 | `i18n/zh-CN.rules.json` | Regex rules: relative times, thinking time, retirement dates and other text with numbers |
+| `i18n/zh-CN.market.json` | Translations for the plugin marketplace (plugin descriptions, example prompts, skill descriptions). Not part of the package; downloaded only when the switch in the panel is on. The originals come from `https://www.gstatic.com/antigravity/plugins/marketplace.json`, `https://www.gstatic.com/antigravity/plugins-partners/marketplace.json`, and `SKILL.md`, `sidecar.json` and the rule files in each plugin package; when an original changes, its entry must be translated again |
 | `data/prices.json` | The online price table (GitHub Actions updates it daily from the official pricing pages) |
 | `data/meta.json` | The latest version number (changed at each release) |
 | `tools/plugin-files.mjs` | Which files belong to the plugin (used for signing, building and installing) |

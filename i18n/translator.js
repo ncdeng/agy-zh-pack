@@ -26,6 +26,8 @@
 //     （见 ../lib/official-i18n.mjs），有上千条，不逐条试：按文字里出现的单词（小写）找同一索引词下的几条，排在我们自己的规则后面，
 //     只用于 400 字以内的文字。官方规则带占位符（“Deleted "X".”），套在智能体写的内容上会翻出半中半英，
 //     所以用到官方规则的文字在 NO_MISS 区域（运行状态行、任务标题等）里不翻；精确匹配的词条照旧翻。
+//   - 插件市场（v16，v2.0.39）：插件的技能说明有 1000 多字，整段长度上限从 1000 放宽到 1500。插件页左上角的路径
+//     “Plugins / 插件名” 也翻：路径栏平时整个排除（里面有项目名、文件名），只有地址在 /customizations/ 下时放行。
 //   - 临时切回英文（v12）：按 Ctrl+Alt+E（macOS 是 Ctrl+Option+E）整页恢复英文，再按一次切回中文；插件面板里也有按钮。
 //     只影响当前窗口、刷新后恢复中文，不改设置。按物理键位判断（不管键盘布局），AltGr+E（有的欧洲键盘用来打 €）不算。
 //     切到英文时按记下的 [原文, 译文] 把页面上的译文换回原文，之后暂停翻译和记录没翻译的文字；切回中文时重新翻一遍。
@@ -41,13 +43,14 @@ function agyI18n(DICT, RULES, OPTS) {
   // v8 加上自动化名称、Coordinator 名称、分支 / 仓库 / worktree 名、SSH 主机、插件标题、MCP 服务器名、语音名。
   // 这些名字碰巧和词典里的词一样（比如文件夹叫 Downloads、自动化叫 Review）时，也不能被翻译。
   // 技能和规则的列表行没有 data-testid，没法单独排除；它们的名字一般是小写或文件名，和词典（区分大小写、整段相同）撞上的机会很小。
+  const CRUMB = '[data-testid="breadcrumb-segment"]'; // 路径栏的一段；插件页里放行（见 crumbOk）
   const USER_NAMED = [
     '[data-testid="conversation-row-sidebar"] .truncate',
     '[data-testid="project-header"] .truncate',
     '[role="tree"]',
     '[data-testid="tab-file-tree-sidebar"]',
     '[data-testid="file-title-name"]',
-    '[data-testid="breadcrumb-segment"]',
+    CRUMB,
     '[data-testid="subagent-tab-header-title"]',
     '[data-testid="side-question-tab-header-title"]',
     '[data-testid="hover-card-title"]',
@@ -83,6 +86,7 @@ function agyI18n(DICT, RULES, OPTS) {
     'feed-details-step-plan', 'progress-updates-timeline', 'overview-goals-body', 'conversation-navigator-group-card',
     'agent-message-bubble', 'queued-messages-card', 'pending-user-messages', 'voice-transcript-summary',
     'sidebar-agent-hover-card', 'hover-card-description', 'overview-decorator-row-detail', 'vcs-commit-message',
+    'breadcrumb-segment', // 只在插件页里翻（v16），插件名是英文品牌名时不用记
     'branch-pill-trigger', // 悬停提示是“项目名 · 分支名 (Ctrl+.)”（2.41.1 上按记下的位置查到）
   ].map((id) => `[data-testid="${id}"]`).join(',');
   const EXCLUDE = [
@@ -119,7 +123,7 @@ function agyI18n(DICT, RULES, OPTS) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 15;
+  const VERSION = 16;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
@@ -193,7 +197,7 @@ function agyI18n(DICT, RULES, OPTS) {
   let lastFb = false;
   const translate = (s) => {
     lastFb = false;
-    if (!s || s.length > 1000 || !HAS_LATIN.test(s)) return null; // 内置技能说明有 400~600 字
+    if (!s || s.length > 1500 || !HAS_LATIN.test(s)) return null; // 插件的技能说明最长 1138 字
     if (s.length > 200) { usedFb = false; const r = translateNow(s); lastFb = usedFb && r !== null; return r; }
     let r = memo.get(s);
     if (r === undefined) {
@@ -255,7 +259,9 @@ function agyI18n(DICT, RULES, OPTS) {
     if (missNew.length > 500) missNew.shift();
   };
 
-  const isExcluded = (el) => !el || (el.closest(EXCLUDE) !== null && el.closest(ALLOW) === null);
+  const onPluginPage = () => typeof location !== 'undefined' && /^\/customizations\//.test(location.pathname || '');
+  const crumbOk = (el) => onPluginPage() && el.closest(CRUMB) !== null;
+  const isExcluded = (el) => !el || (el.closest(EXCLUDE) !== null && el.closest(ALLOW) === null && !crumbOk(el));
   // 文字变化（流式输出时最密）用的版本：只记“在排除区域里”的元素，记 10 秒。
   // 只记“在”：记“不在”的话，元素被挪进回复里会翻错；记 10 秒：元素被挪出排除区域、可编辑状态被关掉时，最晚 10 秒后照常翻译。
   const excludedAt = new WeakMap(); // 元素 → 判断时间
@@ -265,7 +271,8 @@ function agyI18n(DICT, RULES, OPTS) {
     const t = excludedAt.get(el);
     if (t !== undefined && now - t < 10000) return true;
     const x = isExcluded(el);
-    if (x) excludedAt.set(el, now); else if (t !== undefined) excludedAt.delete(el);
+    if (x && el.closest(CRUMB) === null) excludedAt.set(el, now); // 路径栏放不放行看当前地址，不能记
+    else if (t !== undefined) excludedAt.delete(el);
     return x;
   };
   const isAttrExcluded = (el) => !el || el.closest(ATTR_EXCLUDE) !== null;
@@ -343,6 +350,7 @@ function agyI18n(DICT, RULES, OPTS) {
   };
   const walkAllowed = (root) => {
     for (const a of root.querySelectorAll(ALLOW)) walkTree(a);
+    if (onPluginPage()) for (const a of root.querySelectorAll(CRUMB)) walkTree(a);
   };
   const walkTree = (root) => {
     if (root.nodeType === 3) { doText(root, true); return; }

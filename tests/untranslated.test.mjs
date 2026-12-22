@@ -8,12 +8,12 @@ import path from 'node:path';
 import { cutInject } from './_helpers.mjs';
 
 const code = cutInject('const MISSING_FILE = ', 'function clearMissing(');
-function load(dict = {}) {
+function load(dict = {}, market = {}) {
   const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'agymiss-'));
   const logs = [];
-  const fns = new Function('fs', 'path', 'DATA', 'UNREAD', 'readJsonKeep', 'writeFileSafe', 'i18nData', 'log',
+  const fns = new Function('marketDict', 'MARKET_AT', 'fs', 'path', 'DATA', 'UNREAD', 'readJsonKeep', 'writeFileSafe', 'i18nData', 'log',
     code + '\nreturn { noteMissing, missingInfo, file: MISSING_FILE };')(
-    fs, path, DATA, Symbol('unread'),
+    () => market, /^(customization-card|plugin-detail)/, fs, path, DATA, Symbol('unread'),
     (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } },
     (f, s) => fs.writeFileSync(f, s),
     () => ({ dict, rules: [] }),
@@ -41,4 +41,14 @@ test('翻译器交来的位置存进文件、交给面板；旧翻译器的两�
   assert.equal(byT['Retry in 7 seconds'].n, 2);
   assert.equal(byT['Brand new setting label'].w, 'settings-panel');
   assert.equal('w' in byT['Bad where'], false);
+});
+
+test('插件市场的译文关着或还没下载时：市场页、插件详情页里的英文不记；开着时照常记', (t) => {
+  const list = [['Some plugin text', 'Some plugin text', 'plugin-detail'], ['Some setting', 'Some setting', 'settings-panel']];
+  for (const [market, want] of [[null, ['Some setting']], [{}, ['Some plugin text', 'Some setting']]]) {
+    const m = load({}, market);
+    t.after(m.done);
+    m.noteMissing(list);
+    assert.deepEqual(m.missingInfo().items.map((x) => x.t).sort(), want);
+  }
 });

@@ -76,16 +76,16 @@ test('一直认不出主窗口：满 1 分钟才算，日志只记一次、不�
 // 没有窗口时 checkRemote 用 Node 下载，有窗口时照旧走页面
 test('没有窗口时在线检查用 Node 下载', async () => {
   const src = cutInject('async function nodeFetch(', '// 把在线数据交给已打开的窗口');
-  const run = async (sess) => {
+  const run = async (sess, mk = {}) => {
     const calls = [], logs = [], remote = { state: {}, meta: null };
     const sessions = new Map(sess);
     const meta = JSON.stringify({ schema: 1, latest: '9.9.9', date: '2026-12-12' });
     const checkRemote = new Function('sessions', 'remote', 'REMOTE_BASES', 'REMOTE_REF_URL', 'REMOTE_FILES', 'REMOTE_CHECK', 'REMOTE_DIR', 'WITH_SCHEMA',
-      'PACK_VERSION', 'REMOTE_EVERY_MS', 'REMOTE_RETRY_MS', 'process', 'chooseSource', 'checkMeta', 'pageFetch', 'fetch', 'fs', 'remoteFile', 'log', 'saveRemoteState', 'pushRemote', 'remoteBusy', 'remoteNextAt',
-      src + '\nreturn checkRemote;')(sessions, remote, ['https://m/@main/'], '', [['meta', 'data/meta.json']], { meta: (o) => o }, 'x', new Set(['meta']),
+      'PACK_VERSION', 'REMOTE_EVERY_MS', 'REMOTE_RETRY_MS', 'process', 'chooseSource', 'checkMeta', 'pageFetch', 'fetch', 'fs', 'remoteFile', 'log', 'saveRemoteState', 'pushRemote', 'remoteBusy', 'remoteNextAt', 'marketOn',
+      src + '\nreturn checkRemote;')(sessions, remote, ['https://m/@main/'], '', mk.files || [['meta', 'data/meta.json']], { meta: (o) => o, market: (o) => o }, 'x', new Set(['meta']),
       '2.0.0', 1, 1, { env: {} }, async (o) => ({ base: 'https://m/@main/', fileBase: 'https://m/@main/', metaText: await o.fetchText('https://m/meta.json'), notes: [] }), (o) => o,
       async (s, u) => { calls.push('page ' + u); return meta; }, async (u) => { calls.push('node ' + u); return { ok: true, text: async () => meta }; },
-      { mkdirSync() {}, writeFileSync() {} }, (x) => x, (m) => logs.push(m), () => {}, async () => {}, false, 0);
+      { mkdirSync() {}, writeFileSync() {} }, (x) => x, (m) => logs.push(m), () => {}, async () => {}, false, 0, () => !!mk.on);
     await checkRemote();
     return { calls, logs, remote };
   };
@@ -97,6 +97,12 @@ test('没有窗口时在线检查用 Node 下载', async () => {
   assert.deepEqual(one.calls, ['page https://m/meta.json']);
   const connecting = await run([['1', { ws: { readyState: 0 } }]]);
   assert.deepEqual(connecting.calls, [], '窗口正在连：这一轮不查');
+  // 插件市场的译文（v2.0.39）：开关打开才下载，关掉就不下载
+  const files = [['meta', 'data/meta.json'], ['market', 'i18n/zh-CN.market.json']];
+  assert.deepEqual((await run([], { files, on: false })).calls, ['node https://m/meta.json']);
+  const on = await run([], { files, on: true });
+  assert.deepEqual(on.calls, ['node https://m/meta.json', 'node https://m/@main/i18n/zh-CN.market.json']);
+  assert.ok(on.remote.market);
 });
 
 test('认不出窗口时：轮询会查新版本，面板不再显示“一切正常”', () => {

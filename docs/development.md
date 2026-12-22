@@ -75,6 +75,7 @@ node tools/publish.mjs <版本> --title "<Release 标题>" --notes <发布说明
 | `i18n/translator.js` | 翻译器（在页面里运行） |
 | `i18n/zh-CN.json` | 词典：界面英文原文 → 中文 |
 | `i18n/zh-CN.rules.json` | 正则规则：相对时间、思考时长、下线日期等带数字的文字 |
+| `i18n/zh-CN.market.json` | 插件市场的译文（插件说明、示例提示词、技能说明）。不进安装包，面板里的开关打开时才下载。原文来自 `https://www.gstatic.com/antigravity/plugins/marketplace.json`、`https://www.gstatic.com/antigravity/plugins-partners/marketplace.json` 和各插件包里的 `SKILL.md`、`sidecar.json`、规则文件；官方改了原文，对应的条目要重新翻 |
 | `data/prices.json` | 在线价格表（GitHub Actions 每天按官方价格页更新） |
 | `data/meta.json` | 最新版本号（发版时改） |
 | `tools/plugin-files.mjs` | 插件包含哪些文件（签名、打包、安装都按它） |
