@@ -5,7 +5,7 @@
 [简体中文](README.md) | [English](README.en.md)
 
 A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, right above the input box.<br>
-8 palettes and 3 shapes that follow light and dark mode. Optional Simplified Chinese UI. For Windows and macOS.
+8 palettes and 3 shapes that follow light and dark mode. Optional Simplified Chinese for the plugin marketplace and UI. For Windows and macOS.
 
 [![Download](https://img.shields.io/github/v/release/ncdeng/agy-zh-pack?label=download&color=D97757)](https://github.com/ncdeng/agy-zh-pack/releases/latest)
 [![License](https://img.shields.io/github/license/ncdeng/agy-zh-pack)](LICENSE)
@@ -29,7 +29,7 @@ A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, rig
 - **agy CLI included**: CLI calls count toward cost, call details and quota estimates.
 - **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
 - **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. Automatic updates are optional. The dictionary and prices update online every 6 hours.
-- **Optional Chinese UI**: menus, settings, buttons, hints and the Swarm panel in Simplified Chinese, with nearly 4000 dictionary entries. Conversations, code and file names stay as they are.
+- **Optional Chinese UI**: when Antigravity uses its official Chinese, the plugin adds what it leaves in English: the plugin marketplace, the Swarm panel and the times in the sidebar. When the UI is in English, the bundled dictionary of nearly 4000 entries translates it. Conversations, code and file names stay as they are.
 
 The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer messages are in English too, unless the system language is Chinese.
 
@@ -253,6 +253,18 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 
 ## Chinese UI
 
+The plugin follows the display language of Antigravity. When you change it under Settings → Appearance → Language, the plugin changes with it at once:
+
+| Display language | What the plugin translates |
+|---|---|
+| Simplified or Traditional Chinese (official) | The plugin marketplace, the Swarm panel and the times in the sidebar. The rest is the official text |
+| English | The whole UI, with the bundled dictionary |
+| Other languages | Only the Swarm panel |
+
+The official Chinese is rolling out in stages from Antigravity 2.43.0. While Settings has no Language option, the UI is in English and the plugin dictionary is used.
+
+How the plugin dictionary translates:
+
 | Content | What happens |
 |---|---|
 | Menus, settings, buttons, hints, errors | Translated. Hover over an error to see the English original, for searching and bug reports |
@@ -261,10 +273,10 @@ Cost = tokens × the public standard API prices of Google / Anthropic, in US dol
 | Names you or others chose | Conversation titles, project names, files and paths, branches and MCP server names are not translated |
 | Single words with more than one meaning | For example Plan, Type and Space stay in English |
 
-- **Official translations as a fallback**: Antigravity 2.42.0 and later bundle an official Chinese catalog (Google has not turned on the server switch yet, so the UI is still in English). Text that our dictionary does not cover is filled in from this catalog: about 3,900 full strings plus about 1,100 patterns with numbers and names. Our dictionary always comes first, so feature names stay in English and ambiguous single words stay untranslated; the formal "您" in the official text becomes "你". The catalog is read only from Antigravity on your computer; it is not uploaded or shared. Text written by the agent (the status line, task titles and so on) is not changed by these patterns. Turn it off under "Display → Fill in with official translations" in the plugin panel.
+- **Official translations as a fallback**: when the UI is in English, text that the dictionary does not cover is filled in from the official Chinese catalog bundled with Antigravity: about 4,100 full strings plus about 1,300 patterns with numbers and names. The dictionary always comes first; the formal "您" in the official text becomes "你". The catalog is read only from Antigravity on your computer; it is not uploaded or shared. Text written by the agent (the status line, task titles and so on) is not changed by these patterns. Turn it off under "Display → Fill in with official translations" in the plugin panel.
 - **Plugin marketplace**: descriptions, example prompts and skill descriptions of 168 plugins are translated; brand names and each plugin's own README stay in English. The translations are a separate file that is not part of the package: about 0.4 MB is downloaded when this is on. Turn it off under "Display → Translate the plugin marketplace" in the plugin panel, and nothing is downloaded.
-- HUD only: turn off "Chinese UI" in the plugin panel. Translation only: turn off "Show usage status bar".
-- Press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between Chinese and English at any time.
+- HUD only: turn off "Chinese UI" in the plugin panel. This also turns off the marketplace and Swarm translations. Translation only: turn off "Show usage status bar".
+- When the UI is in English, press `Ctrl+Alt+E` (`Ctrl+Option+E` on macOS) to switch between the translation and the original text.
 - UI text with no translation is recorded in `i18n-missing.json` in the data folder, on your computer only. Text that the agent writes, such as task descriptions, steps and plans, is not recorded. You can view and clear it under "Advanced" in the plugin panel. To help with the dictionary, pick the UI text from it and paste it into an issue.
 - Some descriptions on the settings page come from the Antigravity backend. When the backend changes them, they show in English until the dictionary catches up.
 

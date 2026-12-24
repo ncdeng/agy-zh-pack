@@ -419,13 +419,15 @@ async function syncCost() {
           if (S.setLook && ${lookJs}) S.setLook(${lookJs}, true);
           const want = S.panelView === 'calls' && document.querySelector('.agy-usage-panel') ? S.cliWant || null : null;
           const I = window.__agyI18n; const miss = I && I.takeMissing ? I.takeMissing() : null;
-          return JSON.stringify({ book: S.costBook || null, quota: ${QUOTA_EXPR}, pick: S.lookPick || null, want, miss, spd: S.spd || null }); })()`,
+          const ui = I && I.mode || '';
+          return JSON.stringify({ book: S.costBook || null, quota: ${QUOTA_EXPR}, pick: S.lookPick || null, want, miss, ui, spd: S.spd || null }); })()`,
         returnByValue: true,
       });
       const v = r && r.result && r.result.value;
       if (!v) continue;
       const o = JSON.parse(v);
       any = true;
+      s.ui = o.ui || '';
       // 开着调用明细页：顺带把那天 CLI 的调用再交一次（__agyZhAsk 加不上时靠这个；今天的明细也借此每 30 秒更新）
       if (o.want) onPageAsk(s, JSON.stringify({ t: 'cli-calls', day: o.want })).catch(() => {});
       if (o.book) mergeCostBook(o.book);
@@ -1509,7 +1511,7 @@ function pageScript() {
   // 在页面里执行：建一个固定 id 的 <style>，已有就只更新内容；再启动或更新翻译器
   const i18 = i18nData();
   const i18n = zhOn() && i18.dict && assets.translator
-    ? `try { (${assets.translator})(${JSON.stringify(i18.dict)}, ${JSON.stringify(i18.rules || [])}); } catch (e) { console.warn('agy i18n', e); }`
+    ? `try { (${assets.translator})(${JSON.stringify(i18.page)}, ${JSON.stringify(i18.rules || [])}, null, ${JSON.stringify(i18.mk || {})}); } catch (e) { console.warn('agy i18n', e); }`
     : I18N_OFF_JS;
   // 状态栏：删掉 statusbar.js 就不再加载（已打开的窗口要刷新才会消失）
   const bar = assets.statusbar
@@ -1551,7 +1553,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.39';
+const PACK_VERSION = '2.0.40';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1665,6 +1667,7 @@ function loadRemoteCache() {
     : Math.max(now + REMOTE_FIRST_MS, (st.okAt || 0) + REMOTE_EVERY_MS, st.at > (st.okAt || 0) ? st.at + REMOTE_RETRY_MS : 0);
 }
 // 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）+ 插件市场的译文（v2.0.39）+ 官方中文包（v2.0.38，排在最后，见 loadOfficial）。
+// page（v2.0.40）：不含市场译文的那一份。市场译文（mk）单独交给翻译器：官方中文界面里只用它（见 i18n/translator.js 开头 v17）。
 // withOfficial = false：插件框架（Swarm 面板）用，插件市场和官方中文包是主窗口的文字，框架里不用
 function i18nData(withOfficial = true) {
   const on = onlineOn();
@@ -1682,14 +1685,18 @@ function i18nData(withOfficial = true) {
       rules = [...remote.rules, ...(assets.rules || []).filter((r) => !seen.has(r[0]))];
     }
   }
+  let page = dict;
   if (mk && dict) dict = { ...mk, ...dict };
   // 官方的排在后面：我们词典里有的条目用我们的（{ ...官方, ...我们 }），官方规则带索引词，翻译器在我们的规则之后才试
   if (off && dict) {
+    // 翻译器把市场译文垫在 page 下面，所以官方包里和市场重复的先去掉（市场的优先）
+    const rest = mk ? Object.fromEntries(Object.entries(off.dict).filter(([k]) => mk[k] === undefined)) : off.dict;
+    page = { ...rest, ...page };
     dict = { ...off.dict, ...dict };
     rules = [...rules, ...off.rules];
   }
   if (!mergedCache) mergedCache = {};
-  mergedCache[slot] = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, off, mk, dict, rules };
+  mergedCache[slot] = { d: assets.dict, r: assets.rules, rd: remote.dict, rr: remote.rules, on, off, mk, dict, page, rules };
   return mergedCache[slot];
 }
 
@@ -1714,10 +1721,17 @@ async function loadOfficial(sess) {
   if (officialState.busy || Date.now() < officialState.tryAt) return;
   officialState.busy = true;
   try {
-    const v = await cdpEval(sess, `(() => { const u = [...document.scripts].map((s) => s.src).find((x) => /\\/main\\.js\\?v=/.test(x || '')); return u ? new URL(u).searchParams.get('v') || '' : ''; })()`);
+    // 页面刚加载时 main.js 的标签可能还没有，取不到版本号：最多等 5 秒（v2.0.40；12-23 起日志里见过几次 v=?）
+    let v;
+    for (let i = 0; i < 10; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 500));
+      v = await cdpEval(sess, `(() => { const u = [...document.scripts].map((s) => s.src).find((x) => /\\/main\\.js\\?v=/.test(x || '')); return u ? new URL(u).searchParams.get('v') || '' : ''; })()`);
+      if (v) break;
+    }
     if (typeof v !== 'string') return; // 页面没回答：下次连上再试
     officialState.v = v;
-    if (official && official.v === v) { officialState.err = ''; return; }
+    // 没有版本号时不知道存的是不是这一版的，重新取
+    if (v && official && official.v === v) { officialState.err = ''; return; }
     const q = v ? '?v=' + encodeURIComponent(v) : '';
     const en = JSON.parse(await pageFetch(sess, '/i18n/en.json' + q));
     const zh = JSON.parse(await pageFetch(sess, '/i18n/zh-CN.json' + q));
@@ -1744,6 +1758,8 @@ function officialStatus() {
     n: official && official.stats ? official.stats.plain : 0, r: official && official.stats ? official.stats.rules : 0,
   };
 }
+// 主窗口现在用哪些译文（翻译器 v17 的 mode）：full / market（官方中文界面，只翻插件市场）/ none（别的语言）；'' = 还不知道，或者汉化关着
+const uiMode = () => { for (const s of sessions.values()) if (s.ui) return s.ui; return ''; };
 // 交给插件面板的：开关、条数（0 = 还没下载）、上次检查有没有失败
 function marketStatus() {
   return { on: marketOn(), n: remote.market ? Object.keys(remote.market).length : 0, err: /(^|; )market/.test((remote.state || {}).err || '') };
@@ -2419,7 +2435,7 @@ globalThis.__agyZh = {
     online: onlineOn(), remote: remoteForPage(),
     i18n: !!assets.dict, statusbar: !!assets.statusbar, style: !!assets.css, frames: frames.size,
     zhOn: zhOn(), zhAuto: (readLook() || {}).zh === 'auto', barOn: barOn(), lang: tipZh() ? 'zh' : 'en',
-    official: officialStatus(), market: marketStatus(),
+    official: officialStatus(), market: marketStatus(), ui: uiMode(),
   }),
   // 插件面板（v2.0.15）：状态栏那边的数、打开每日用量面板、两个开关
   panelData,

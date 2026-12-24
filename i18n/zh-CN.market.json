@@ -1999,5 +1999,12 @@
   "Build applications and shell workflows with the Gemini Interactions API, Decisions API, Live API, Embeddings and File Search RAG, Genie 4 interactive worlds, and Gemini API CLI, including text, image, video, speech, and music generation, managed agents, and real-time multimodal streaming.": "使用 Gemini Interactions API、Decisions API、Live API、Embeddings 与 File Search RAG、Genie 4 交互式世界和 Gemini API CLI 构建应用和 shell 工作流，支持文本、图片、视频、语音和音乐生成、托管智能体以及实时多模态流式传输。",
   "Search the live web and read public pages with Bright Data. Pages come back as clean markdown, one at a time or up to five in a single call.": "通过 Bright Data 搜索实时网络并读取公开网页。网页以整洁的 Markdown 返回，可以逐个读取，也可以一次调用最多读取五个。",
   "Record work, get insights about your time.": "记录工作，了解你的时间都用在了哪里。",
-  "Search the live web, fetch content from known URLs, and get cited answers, step-by-step reasoning, and deep research in Antigravity via Perplexity's hosted MCP server and skill.": "通过 Perplexity 托管的 MCP 服务器和技能，在 Antigravity 中搜索实时网络、获取已知网址的内容，并获得带引用的回答、分步推理和深度研究。"
+  "Search the live web, fetch content from known URLs, and get cited answers, step-by-step reasoning, and deep research in Antigravity via Perplexity's hosted MCP server and skill.": "通过 Perplexity 托管的 MCP 服务器和技能，在 Antigravity 中搜索实时网络、获取已知网址的内容，并获得带引用的回答、分步推理和深度研究。",
+  "Google Drive": "Google 云端硬盘",
+  "Google Sheets": "Google 表格",
+  "Google Docs": "Google 文档",
+  "Google Slides": "Google 幻灯片",
+  "More Plugins": "更多插件",
+  "Build with Google": "借助 Google 进行构建",
+  "Explore other marketplace plugins": "浏览插件市场中的其他插件"
 }

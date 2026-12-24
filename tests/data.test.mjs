@@ -18,13 +18,14 @@ test('词典：键和译文都是非空字符串，插件的校验能通过', ()
   assert.equal(Object.keys(check.checkDict(dict)).length, Object.keys(dict).length, '校验时有条目被丢掉了（键或译文太长）');
 });
 
-test('插件市场的译文：插件的校验能通过、不和主词典重复、长度在翻译器上限以内', () => {
+test('插件市场的译文：插件的校验能通过、和主词典重复的译文相同、长度在翻译器上限以内', () => {
   const market = readJson('i18n/zh-CN.market.json');
   for (const [k, v] of Object.entries(market)) {
     assert.ok(k.trim() && k === k.trim(), `键要去掉首尾空白：${JSON.stringify(k.slice(0, 80))}`);
     assert.ok(typeof v === 'string' && v.trim(), `译文是空的：${k.slice(0, 80)}`);
     assert.ok(k.length <= 1500, `超过翻译器的长度上限：${k.slice(0, 80)}`);
-    assert.equal(dict[k], undefined, `主词典里已经有了：${k.slice(0, 80)}`);
+    // 市场页上的文字主词典里也有时可以重复（官方中文界面里只用市场译文），译法要一样
+    if (dict[k] !== undefined) assert.equal(v, dict[k], `和主词典的译法不一样：${k.slice(0, 80)}`);
   }
   assert.equal(Object.keys(check.checkMarket(market)).length, Object.keys(market).length);
   assert.throws(() => check.checkMarket({ a: 'b' }), /only 1 entries/);

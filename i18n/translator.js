@@ -32,12 +32,22 @@
 //     只影响当前窗口、刷新后恢复中文，不改设置。按物理键位判断（不管键盘布局），AltGr+E（有的欧洲键盘用来打 €）不算。
 //     切到英文时按记下的 [原文, 译文] 把页面上的译文换回原文，之后暂停翻译和记录没翻译的文字；切回中文时重新翻一遍。
 //
-// 被注入时以 (本函数)(词典, 规则, 选项) 的形式调用；再次调用只更新词典和规则并重新翻一遍。
+//   - 给官方中文让位（v17，2026-12-24）：Antigravity 2.43 起分批打开官方多语言，界面语言写在 <html lang> 上，在“设置 → 外观 → 语言”里换，
+//     换的时候不刷新页面。主窗口按它分三种情况（mode），变了当场换：
+//       full    英文界面（官方多语言没打开，或者自己选了 English）：和以前一样，主词典 + 市场译文 + 规则都用；
+//       market  官方中文界面：只用插件市场的译文（那些文字由服务器下发，官方不翻）和相对时间的规则（侧边栏的 13h、2h ago，官方也不翻），
+//               别的都用官方的，免得两套译法混在一起；
+//               没翻译的文字只记插件页（/customizations）里的；Ctrl+Alt+E 不起作用（换语言在设置里换）；
+//       none    别的语言：什么都不翻。
+//     插件框架（传了选项的，Swarm 面板）里的文字官方没翻，一直是 full。
+//
+// 被注入时以 (本函数)(词典, 规则, 选项, 市场译文) 的形式调用；再次调用只更新词典和规则并重新翻一遍。
+// 市场译文（v17，主窗口才有）单独传：词典里有同名条目时用词典的。
 // 选项（v12，插件框架用，比如 Antigravity 自带的 Swarm 面板；主窗口不传）：
 //   exclude / allow：额外排除、放行的 CSS 选择器（框架里智能体写的内容：消息、任务标题等）；
 //   rules：只在这个框架里用的规则（[正则, 替换]，比如 “From xxx”，放进通用规则会误翻主窗口）；
 //   noMissing：不记录没翻译的文字（框架里没有交回注入程序的通道，内容也多）。
-function agyI18n(DICT, RULES, OPTS) {
+function agyI18n(DICT, RULES, OPTS, MARKET) {
   'use strict';
   // 你自己或第三方起的名字：对话标题、项目名、文件树、文件名、路径栏、子任务标题；
   // v8 加上自动化名称、Coordinator 名称、分支 / 仓库 / worktree 名、SSH 主机、插件标题、MCP 服务器名、语音名。
@@ -123,12 +133,12 @@ function agyI18n(DICT, RULES, OPTS) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 16;
+  const VERSION = 17;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
   if (existing && existing.version === VERSION && existing.optsKey === OPTS_KEY) {
-    existing.update(DICT, RULES);
+    existing.update(DICT, RULES, MARKET);
     return;
   }
   // 换版本：接手旧版记下的 [原文, 译文]（v9 起交出 state）。不接手的话，旧版翻过的文字新版认不出原文，
@@ -141,8 +151,19 @@ function agyI18n(DICT, RULES, OPTS) {
   let fallback = new Map(); // 官方规则（v15）：索引词 → [[正则, 替换], …]
   let memo = new Map(); // 文字 → 译文或 null（只记 200 字以内的；规则要逐条试，记下来同一段文字下次不用再试）
   let memoFb = new Set(); // memo 里哪些文字的译文用到了官方规则
-  const load = (d, r) => {
-    dict = new Map(Object.entries(d || {}));
+  // 现在用哪些译文（v17，见文件开头）
+  const modeNow = () => {
+    if (OPTS) return 'full';
+    const l = String((document.documentElement && document.documentElement.lang) || '');
+    return /^zh\b/i.test(l) ? 'market' : !l || /^en\b/i.test(l) ? 'full' : 'none';
+  };
+  let mode = modeNow();
+  const TIME_RULE = /^\^(\(\\d\+\)(s|m|h|d|w|mo|y)( ago)?|just now|now)\$$/; // 规则文件里管相对时间的那几条
+  let given = [{}, [], {}]; // 注入程序给的词典、规则、市场译文；换语言时按 mode 重新装
+  const load = (d, r, m) => {
+    given = [d || {}, r || [], m || {}];
+    if (mode !== 'full') { d = mode === 'market' ? given[2] : {}; r = mode === 'market' ? given[1].filter((x) => TIME_RULE.test(x[0])) : []; } else d = { ...given[2], ...given[0] };
+    dict = new Map(Object.entries(d));
     memo = new Map();
     memoFb = new Set();
     rules = [];
@@ -155,7 +176,7 @@ function agyI18n(DICT, RULES, OPTS) {
       if (list) list.push([re, x[1]]); else fallback.set(x[2], [[re, x[1]]]);
     }
   };
-  load(DICT, RULES);
+  load(DICT, RULES, MARKET);
 
   // 一段短文字：先查词典，再试我们的规则，最后按单词找官方规则（用到时 usedFb = true）
   let usedFb = false;
@@ -248,6 +269,7 @@ function agyI18n(DICT, RULES, OPTS) {
   // 以后还有智能体内容漏进来时，看位置就知道该把哪里加进 NO_MISS
   const noteMissing = (s, el) => {
     const t = s.trim();
+    if (mode === 'none' || (mode === 'market' && !onPluginPage(true))) return; // 官方中文界面里只记插件页的（v17）
     if ((OPTS && OPTS.noMissing) || missSeen.size >= 5000 || dict.has(t) || !looksUi(t)) return; // 词典里有的（包括原文和译文相同、故意不翻的名字）不记
     const k = t.replace(/\d+/g, '#');
     if (missSeen.has(k)) return;
@@ -259,7 +281,8 @@ function agyI18n(DICT, RULES, OPTS) {
     if (missNew.length > 500) missNew.shift();
   };
 
-  const onPluginPage = () => typeof location !== 'undefined' && /^\/customizations\//.test(location.pathname || '');
+  // 地址在不在插件页：路径栏只在 /customizations/ 下面的页放行；list = true 时市场首页（/customizations）也算
+  const onPluginPage = (list) => typeof location !== 'undefined' && (list ? /^\/customizations(\/|$)/ : /^\/customizations\//).test(location.pathname || '');
   const crumbOk = (el) => onPluginPage() && el.closest(CRUMB) !== null;
   const isExcluded = (el) => !el || (el.closest(EXCLUDE) !== null && el.closest(ALLOW) === null && !crumbOk(el));
   // 文字变化（流式输出时最密）用的版本：只记“在排除区域里”的元素，记 10 秒。
@@ -376,7 +399,18 @@ function agyI18n(DICT, RULES, OPTS) {
   // 我们自己面板里的 Daily usage、Date、Cost 因此一直被记进“没翻译”（v13 修）。没连着页面的节点没人看得见，直接跳过；
   // 以后它再被挂回页面，会有新的改动通知。isConnected 不是 false（包括测试里的假节点没有这个属性）才处理。
   const gone = (n) => n.isConnected === false;
+  // 界面语言变了（<html lang>）：换成那种语言该用的译文，整页重来一遍——新词典里没有的恢复原文
+  const checkMode = () => {
+    const m = modeNow();
+    if (m === mode) return;
+    mode = m;
+    if (mode !== 'full') paused = false; // 临时英文只在 full 时有意义
+    load(...given);
+    missSeen.clear(); missNew = [];
+    if (document.body && !paused) walk(document.body);
+  };
   const onMutations = (muts) => {
+    if (muts.some((m) => m.type === 'attributes' && m.attributeName === 'lang')) checkMode();
     if (paused) return;
     for (const m of muts) {
       if (m.type === 'characterData') {
@@ -397,7 +431,7 @@ function agyI18n(DICT, RULES, OPTS) {
           }
         }
       } else if (m.type === 'attributes') {
-        if (!gone(m.target) && !isAttrExcluded(m.target)) doAttr(m.target, m.attributeName);
+        if (m.attributeName !== 'lang' && !gone(m.target) && !isAttrExcluded(m.target)) doAttr(m.target, m.attributeName);
       }
     }
   };
@@ -409,7 +443,7 @@ function agyI18n(DICT, RULES, OPTS) {
     started = true;
     observer.observe(document.documentElement, {
       subtree: true, childList: true, characterData: true,
-      attributes: true, attributeFilter: ATTRS,
+      attributes: true, attributeFilter: [...ATTRS, 'lang'],
     });
     if (document.body) walk(document.body);
   };
@@ -451,7 +485,7 @@ function agyI18n(DICT, RULES, OPTS) {
   const KEY_TEXT = isMac ? 'Ctrl+Option+E' : 'Ctrl+Alt+E';
   const setPaused = (on, quiet) => {
     on = !!on;
-    if (on === paused) return paused;
+    if (on === paused || mode !== 'full') return paused; // 官方中文界面里没有“切回英文”（v17）
     if (on) { restoreAll(); paused = true; }
     else { paused = false; if (document.body) walk(document.body); }
     if (!quiet) toast(on ? '已临时切回英文 · 再按 ' + KEY_TEXT + ' 切回中文' : '已切回中文');
@@ -459,6 +493,7 @@ function agyI18n(DICT, RULES, OPTS) {
   };
   const onKey = (e) => {
     if (e.code !== 'KeyE' || !e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.repeat) return;
+    if (mode !== 'full') return; // 按键留给应用
     if (e.getModifierState && e.getModifierState('AltGraph')) return; // AltGr+E（有的欧洲键盘打 €）不算
     e.preventDefault();
     e.stopPropagation();
@@ -471,7 +506,8 @@ function agyI18n(DICT, RULES, OPTS) {
   window.__agyI18n = {
     version: VERSION,
     optsKey: OPTS_KEY,
-    update(d, r) { load(d, r); missSeen.clear(); missNew = []; if (document.body && !paused) walk(document.body); },
+    get mode() { return mode; },
+    update(d, r, m) { mode = modeNow(); load(d, r, m); missSeen.clear(); missNew = []; if (document.body && !paused) walk(document.body); },
     setPaused, // 插件面板的“切到英文 / 切回中文”按钮经注入程序调用（v12）
     get paused() { return paused; },
     takeMissing() { const a = missNew; missNew = []; return a; }, // 注入程序每 30 秒取一次（v11）
