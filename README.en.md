@@ -29,7 +29,7 @@ A usage HUD for Antigravity Desktop: quotas, cost, context, cache and speed, rig
 - **agy CLI included**: CLI calls count toward cost, call details and quota estimates.
 - **Compaction viewer**: click `↻3×` after the context to see what the agent still has after an automatic compaction.
 - **Signed updates**: click "Update" in the plugin panel; the plugin checks the author's signature and every file before it installs. Automatic updates are optional. The dictionary and prices update online every 6 hours.
-- **Optional Chinese UI**: when Antigravity uses its official Chinese, the plugin adds what it leaves in English: the plugin marketplace, the Swarm panel and the times in the sidebar. When the UI is in English, the bundled dictionary of nearly 4000 entries translates it. Conversations, code and file names stay as they are.
+- **Optional Chinese UI**: when Antigravity uses its official Chinese, the plugin adds what it leaves in English: the descriptions of slash commands and skills, the plugin marketplace, the Swarm panel and the times in the sidebar. When the UI is in English, the bundled dictionary of nearly 4000 entries translates it. Conversations, code and file names stay as they are.
 
 The HUD, its tooltips, the daily usage panel and the plugin panel are in English. The installer messages are in English too, unless the system language is Chinese.
 
@@ -257,7 +257,7 @@ The plugin follows the display language of Antigravity. When you change it under
 
 | Display language | What the plugin translates |
 |---|---|
-| Simplified or Traditional Chinese (official) | The plugin marketplace, the Swarm panel and the times in the sidebar. The rest is the official text |
+| Simplified or Traditional Chinese (official) | What the official text leaves in English: the descriptions of slash commands and skills, the plugin marketplace, the Swarm panel, the times in the sidebar and more. The rest is the official text |
 | English | The whole UI, with the bundled dictionary |
 | Other languages | Only the Swarm panel |
 

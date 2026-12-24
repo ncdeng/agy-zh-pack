@@ -1553,7 +1553,7 @@ function pageScript() {
 // - Theme 页的 updates 选 off（look.json 的 online = 'off'）：不再联网，也不用 remote/ 里存的，只用安装包自带的。
 // - 换了版本（安装了新的安装包）以后，remote/ 里存的词典和规则先不用，等下一次取到再用（新安装包里的可能更新）。
 // - 测试：环境变量 AGY_REMOTE_BASE 换成别的地址（例如本机起的 http://127.0.0.1:端口/），只试这一个地址。
-const PACK_VERSION = '2.0.40';
+const PACK_VERSION = '2.0.41';
 const REMOTE_DIR = path.join(DATA, 'remote');
 const REMOTE_STATE = path.join(REMOTE_DIR, 'state.json');
 const REMOTE_BASES = process.env.AGY_REMOTE_BASE ? [process.env.AGY_REMOTE_BASE] : [
@@ -1667,7 +1667,7 @@ function loadRemoteCache() {
     : Math.max(now + REMOTE_FIRST_MS, (st.okAt || 0) + REMOTE_EVERY_MS, st.at > (st.okAt || 0) ? st.at + REMOTE_RETRY_MS : 0);
 }
 // 交给翻译器的词典和规则：自带的 + 在线的（在线的覆盖同名条目）+ 插件市场的译文（v2.0.39）+ 官方中文包（v2.0.38，排在最后，见 loadOfficial）。
-// page（v2.0.40）：不含市场译文的那一份。市场译文（mk）单独交给翻译器：官方中文界面里只用它（见 i18n/translator.js 开头 v17）。
+// page（v2.0.40）：不含市场译文的那一份。市场译文（mk）单独交给翻译器。
 // withOfficial = false：插件框架（Swarm 面板）用，插件市场和官方中文包是主窗口的文字，框架里不用
 function i18nData(withOfficial = true) {
   const on = onlineOn();
@@ -1758,7 +1758,7 @@ function officialStatus() {
     n: official && official.stats ? official.stats.plain : 0, r: official && official.stats ? official.stats.rules : 0,
   };
 }
-// 主窗口现在用哪些译文（翻译器 v17 的 mode）：full / market（官方中文界面，只翻插件市场）/ none（别的语言）；'' = 还不知道，或者汉化关着
+// 主窗口现在用哪些译文（翻译器的 mode）：full / fill（官方中文界面，只补官方没翻的）/ none（别的语言）；'' = 还不知道，或者汉化关着
 const uiMode = () => { for (const s of sessions.values()) if (s.ui) return s.ui; return ''; };
 // 交给插件面板的：开关、条数（0 = 还没下载）、上次检查有没有失败
 function marketStatus() {

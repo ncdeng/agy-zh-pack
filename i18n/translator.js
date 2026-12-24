@@ -32,14 +32,19 @@
 //     只影响当前窗口、刷新后恢复中文，不改设置。按物理键位判断（不管键盘布局），AltGr+E（有的欧洲键盘用来打 €）不算。
 //     切到英文时按记下的 [原文, 译文] 把页面上的译文换回原文，之后暂停翻译和记录没翻译的文字；切回中文时重新翻一遍。
 //
-//   - 给官方中文让位（v17，2026-12-24）：Antigravity 2.43 起分批打开官方多语言，界面语言写在 <html lang> 上，在“设置 → 外观 → 语言”里换，
+//   - 跟着界面语言走（v17，2026-12-24；v18 改）：Antigravity 2.43 起分批打开官方多语言，界面语言写在 <html lang> 上，在“设置 → 外观 → 语言”里换，
 //     换的时候不刷新页面。主窗口按它分三种情况（mode），变了当场换：
 //       full    英文界面（官方多语言没打开，或者自己选了 English）：和以前一样，主词典 + 市场译文 + 规则都用；
-//       market  官方中文界面：只用插件市场的译文（那些文字由服务器下发，官方不翻）和相对时间的规则（侧边栏的 13h、2h ago，官方也不翻），
-//               别的都用官方的，免得两套译法混在一起；
-//               没翻译的文字只记插件页（/customizations）里的；Ctrl+Alt+E 不起作用（换语言在设置里换）；
+//       fill    官方中文界面：官方翻了的文字已经是中文，词典碰不到；还是英文的就是官方没翻的（斜杠命令和技能的说明、模型说明、
+//               插件市场这些由服务器下发的，写死在代码里的，侧边栏的 13h），用我们的词典补。官方特意留英文的几个术语不翻（OFFICIAL_EN）。
+//               Ctrl+Alt+E 不起作用（换语言在设置里换）。
+//               v17 在这里只留了插件市场的译文，斜杠命令的说明因此变回英文，v18 改回来；
 //       none    别的语言：什么都不翻。
 //     插件框架（传了选项的，Swarm 面板）里的文字官方没翻，一直是 full。
+//
+//   - 菜单里的说明（v18）：输入框里打 / 或 @ 弹出的菜单，搜索时应用把说明从匹配处前面截断（“…后半句”），匹配的字母单独包一层高亮，
+//     一句话拆成几个节点，整段匹配查不到。这时把几段拼起来（截断的按后半句找回整句）查出译文，写在说明元素的 data-agy-desc 上，
+//     用 CSS 的 ::before 盖在上面显示，原来的文字变透明。不动应用的文字节点，React 重画不受影响。
 //
 // 被注入时以 (本函数)(词典, 规则, 选项, 市场译文) 的形式调用；再次调用只更新词典和规则并重新翻一遍。
 // 市场译文（v17，主窗口才有）单独传：词典里有同名条目时用词典的。
@@ -82,6 +87,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     '[data-testid="voice-picker-name"]',
     '[data-testid="side-question-tab-header-name"]',
     '[data-testid="sidebar-agent-hover-card-title"]', // v14：侧边栏悬停卡上的对话名
+    ':not([data-testid="menu-category-row"]) > [data-testid="menu-option-label"]', // v18：/ 和 @ 菜单里的命令名、文件名（“文件”“终端”这些分类行照翻）
   ].join(',');
   // 智能体或用户写的内容出现在对话正文（[data-quotable]）以外的地方：输入框上方的运行状态行、运行中的卡片、后台任务、
   // 子代理和它的步骤、计划、动态卡片、悬停卡、概览面板里的拉取请求标题等（v14）。这些地方照常翻译（里面也有 “Working”
@@ -133,7 +139,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
 
   // 改了本文件的逻辑就把版本号加 1：已打开的窗口会停掉旧翻译器、换成新的，不用刷新。
   // 版本号相同时只更新词典和规则。
-  const VERSION = 17;
+  const VERSION = 18;
   const existing = window.__agyI18n;
   // 选项（插件框架的排除 / 放行 / 专用规则）变了也要换成新的翻译器：旧的闭包里还是旧选项（v12）
   const OPTS_KEY = JSON.stringify(OPTS || null);
@@ -155,15 +161,20 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
   const modeNow = () => {
     if (OPTS) return 'full';
     const l = String((document.documentElement && document.documentElement.lang) || '');
-    return /^zh\b/i.test(l) ? 'market' : !l || /^en\b/i.test(l) ? 'full' : 'none';
+    return /^zh\b/i.test(l) ? 'fill' : !l || /^en\b/i.test(l) ? 'full' : 'none';
   };
   let mode = modeNow();
-  const TIME_RULE = /^\^(\(\\d\+\)(s|m|h|d|w|mo|y)( ago)?|just now|now)\$$/; // 规则文件里管相对时间的那几条
+  // 官方中文里特意保留英文的术语（2.43.1 的 zh-CN.json）：fill 时跟着官方，免得同一个词一处中文一处英文
+  const OFFICIAL_EN = ['Skill', 'Skills', 'Hook', 'Hooks', 'Fork', 'Issues', 'Pull requests', 'Pull Requests'];
+  let tails = new Map(); // 菜单说明的后半句 → 译文或 null（见 descZh）
   let given = [{}, [], {}]; // 注入程序给的词典、规则、市场译文；换语言时按 mode 重新装
   const load = (d, r, m) => {
     given = [d || {}, r || [], m || {}];
-    if (mode !== 'full') { d = mode === 'market' ? given[2] : {}; r = mode === 'market' ? given[1].filter((x) => TIME_RULE.test(x[0])) : []; } else d = { ...given[2], ...given[0] };
+    d = mode === 'none' ? {} : { ...given[2], ...given[0] };
+    r = mode === 'none' ? [] : given[1];
     dict = new Map(Object.entries(d));
+    if (mode === 'fill') for (const k of OFFICIAL_EN) dict.set(k, k); // 原文和译文相同 = 不翻，也不记进漏翻
+    tails = new Map();
     memo = new Map();
     memoFb = new Set();
     rules = [];
@@ -269,7 +280,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
   // 以后还有智能体内容漏进来时，看位置就知道该把哪里加进 NO_MISS
   const noteMissing = (s, el) => {
     const t = s.trim();
-    if (mode === 'none' || (mode === 'market' && !onPluginPage(true))) return; // 官方中文界面里只记插件页的（v17）
+    if (mode === 'none') return;
     if ((OPTS && OPTS.noMissing) || missSeen.size >= 5000 || dict.has(t) || !looksUi(t)) return; // 词典里有的（包括原文和译文相同、故意不翻的名字）不记
     const k = t.replace(/\d+/g, '#');
     if (missSeen.has(k)) return;
@@ -281,8 +292,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     if (missNew.length > 500) missNew.shift();
   };
 
-  // 地址在不在插件页：路径栏只在 /customizations/ 下面的页放行；list = true 时市场首页（/customizations）也算
-  const onPluginPage = (list) => typeof location !== 'undefined' && (list ? /^\/customizations(\/|$)/ : /^\/customizations\//).test(location.pathname || '');
+  const onPluginPage = () => typeof location !== 'undefined' && /^\/customizations\//.test(location.pathname || '');
   const crumbOk = (el) => onPluginPage() && el.closest(CRUMB) !== null;
   const isExcluded = (el) => !el || (el.closest(EXCLUDE) !== null && el.closest(ALLOW) === null && !crumbOk(el));
   // 文字变化（流式输出时最密）用的版本：只记“在排除区域里”的元素，记 10 秒。
@@ -323,6 +333,14 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
       origOwner.delete(el);
     }
   };
+  const DESC = '[data-testid="menu-option-description"]'; // 菜单说明（v18，见文件开头和 doDesc）
+  // 是不是被拆成几段的说明里的一段。只数文字节点有几个，不能拿文字比：自己写上译文以后就和原文不一样了，会来回改个没完
+  const partOfDesc = (el) => {
+    const d = el && el.closest && el.closest(DESC);
+    if (!d) return false;
+    const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+    return !!(w.nextNode() && w.nextNode());
+  };
   const errorText = (src) => { const t = src.trim(); return /\s/.test(t) && ERROR_RE.test(t) ? t : null; };
   let paused = false; // 临时切回英文（v12）
   const doText = (node, checked) => {
@@ -333,6 +351,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     const src = o && v === o[1] ? o[0] : v; // 还是我们写的译文：按原文重翻
     let r = translate(src);
     if (r !== null && strictHere(node.parentElement)) r = null; // 官方规则不用在智能体写的内容上（v15）
+    if (r !== null && partOfDesc(node.parentElement)) r = null; // 菜单说明被高亮拆开的一小段（单独的 s 会翻成“秒”），由 doDesc 整句处理
     if (r === null) {
       if (o && src === o[0] && v !== src) node.nodeValue = src; // 新词典里没有了：恢复原文
       if (o) { origText.delete(node); markOrig(node.parentElement, null, node); }
@@ -399,6 +418,44 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
   // 我们自己面板里的 Daily usage、Date、Cost 因此一直被记进“没翻译”（v13 修）。没连着页面的节点没人看得见，直接跳过；
   // 以后它再被挂回页面，会有新的改动通知。isConnected 不是 false（包括测试里的假节点没有这个属性）才处理。
   const gone = (n) => n.isConnected === false;
+  // 菜单说明（v18，见文件开头）
+  const DESC_ATTR = 'data-agy-desc';
+  const DESC_CSS = `[${DESC_ATTR}]{position:relative; -webkit-text-fill-color:transparent}
+[${DESC_ATTR}]::before{content:attr(${DESC_ATTR}); position:absolute; inset:0; direction:ltr; text-align:left;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; -webkit-text-fill-color:currentColor}`;
+  // 拼起来的说明 → 译文；没有就是 null。“…”开头的是截断过的，后面是原文的后半句（到结尾为止），至少 20 字才找
+  const descZh = (raw) => {
+    if (raw[0] !== '\u2026') return translate(raw);
+    const t = raw.slice(1).trimEnd();
+    if (t.length < 20) return null;
+    let v = tails.get(t);
+    if (v === undefined) {
+      v = null;
+      for (const [k, zh] of dict) if (k.length > t.length && k.endsWith(t)) { v = zh === k ? null : zh; break; }
+      if (tails.size >= 2000) tails.clear();
+      tails.set(t, v);
+    }
+    return v;
+  };
+  const doDesc = (el) => {
+    let zh = null;
+    if (!paused && el.isConnected !== false) {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let raw = '', count = 0, n;
+      while ((n = w.nextNode())) { const o = origText.get(n); raw += o && n.nodeValue === o[1] ? o[0] : n.nodeValue; count++; }
+      if (count > 1 || raw[0] === '\u2026') zh = descZh(raw); // 只有一段、没截断的，doText 已经翻了
+    }
+    if (zh === null) { if (el.hasAttribute(DESC_ATTR)) el.removeAttribute(DESC_ATTR); return; }
+    if (!document.getElementById('agy-zh-desc')) {
+      const s = document.createElement('style');
+      s.id = 'agy-zh-desc';
+      s.textContent = DESC_CSS;
+      (document.head || document.documentElement).appendChild(s);
+    }
+    if (el.getAttribute(DESC_ATTR) !== zh) el.setAttribute(DESC_ATTR, zh);
+  };
+  const doDescs = (root) => { for (const el of root.querySelectorAll(DESC)) doDesc(el); };
+
   // 界面语言变了（<html lang>）：换成那种语言该用的译文，整页重来一遍——新词典里没有的恢复原文
   const checkMode = () => {
     const m = modeNow();
@@ -407,12 +464,18 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     if (mode !== 'full') paused = false; // 临时英文只在 full 时有意义
     load(...given);
     missSeen.clear(); missNew = [];
-    if (document.body && !paused) walk(document.body);
+    if (document.body && !paused) { walk(document.body); doDescs(document.body); }
   };
   const onMutations = (muts) => {
     if (muts.some((m) => m.type === 'attributes' && m.attributeName === 'lang')) checkMode();
     if (paused) return;
+    const descs = new Set(); // 这一批里动过的菜单说明，最后一起处理
     for (const m of muts) {
+      if (m.type !== 'attributes') {
+        const p = m.type === 'characterData' ? m.target.parentElement : m.target;
+        const d = p && p.closest && p.closest(DESC);
+        if (d) descs.add(d);
+      }
       if (m.type === 'characterData') {
         if (gone(m.target)) continue;
         doText(m.target, false);
@@ -423,6 +486,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
           if (gone(n)) continue;
           if (n.nodeType === 3) doText(n, false);
           else if (n.nodeType === 1) {
+            for (const d of n.querySelectorAll(DESC)) descs.add(d);
             if (!isExcluded(n)) walk(n);
             else {
               if (!isAttrExcluded(n)) doAttrs(n);
@@ -434,6 +498,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
         if (m.attributeName !== 'lang' && !gone(m.target) && !isAttrExcluded(m.target)) doAttr(m.target, m.attributeName);
       }
     }
+    for (const d of descs) doDesc(d);
   };
 
   const observer = new MutationObserver(onMutations);
@@ -488,6 +553,7 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     if (on === paused || mode !== 'full') return paused; // 官方中文界面里没有“切回英文”（v17）
     if (on) { restoreAll(); paused = true; }
     else { paused = false; if (document.body) walk(document.body); }
+    if (document.body) doDescs(document.body); // 暂停时去掉盖上去的译文
     if (!quiet) toast(on ? '已临时切回英文 · 再按 ' + KEY_TEXT + ' 切回中文' : '已切回中文');
     return paused;
   };
@@ -507,11 +573,11 @@ function agyI18n(DICT, RULES, OPTS, MARKET) {
     version: VERSION,
     optsKey: OPTS_KEY,
     get mode() { return mode; },
-    update(d, r, m) { mode = modeNow(); load(d, r, m); missSeen.clear(); missNew = []; if (document.body && !paused) walk(document.body); },
+    update(d, r, m) { mode = modeNow(); load(d, r, m); missSeen.clear(); missNew = []; if (document.body && !paused) { walk(document.body); doDescs(document.body); } },
     setPaused, // 插件面板的“切到英文 / 切回中文”按钮经注入程序调用（v12）
     get paused() { return paused; },
     takeMissing() { const a = missNew; missNew = []; return a; }, // 注入程序每 30 秒取一次（v11）
-    disable() { observer.disconnect(); started = false; window.removeEventListener('keydown', onKey, true); if (toastEl) toastEl.remove(); delete window.__agyI18n; },
+    disable() { if (document.body) for (const el of document.body.querySelectorAll('[' + DESC_ATTR + ']')) el.removeAttribute(DESC_ATTR); observer.disconnect(); started = false; window.removeEventListener('keydown', onKey, true); if (toastEl) toastEl.remove(); delete window.__agyI18n; },
     state: { origText, origAttr, origOwner }, // 给下一个版本接手
     get size() { return dict.size; },
   };
